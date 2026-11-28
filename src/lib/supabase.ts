@@ -455,15 +455,13 @@ export async function saveSupabaseProductStrict(
       seller_id: prod.sellerId?.trim() || "seller-admin",
       seller_type: prod.sellerType === "PRACA_SELLER" ? "PRACA_SELLER" : prod.sellerType,
       category: prod.category,
-      image:
-        cleanImage ||
-        "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600",
+      image: cleanImage || "",
       delivery_location: prod.deliveryLocation || "Huambo (Todos os bairros)",
       estimated_delivery: prod.estimatedDelivery || "30 a 60 minutos",
       warranty: prod.warranty || null,
       unit: prod.unit || "unidade",
-      rating: prod.rating || 5.0,
-      reviews_count: prod.reviewsCount || 1,
+      rating: prod.rating ?? 0,
+      reviews_count: prod.reviewsCount ?? 0,
       badge: prod.badge || null,
       updated_at: now,
     };

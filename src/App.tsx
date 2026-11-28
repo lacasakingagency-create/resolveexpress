@@ -99,9 +99,23 @@ function AppContent() {
       break;
     case "praca":
       if (parts[1] === "vendedor" || parts[1] === "painel-vendedor") {
-        content = <PracaSellerPanel />;
+        content = (
+          <ProtectedRoute
+            allowedRoles={["SELLER", "ADMIN", "SUPER_ADMIN"]}
+            roleTitle="Painel do Vendedor da Praça"
+          >
+            <PracaSellerPanel />
+          </ProtectedRoute>
+        );
       } else if (parts[1] === "afiliado" || parts[1] === "painel-afiliado") {
-        content = <PracaAffiliatePanel />;
+        content = (
+          <ProtectedRoute
+            allowedRoles={["AFFILIATE", "ADMIN", "SUPER_ADMIN"]}
+            roleTitle="Painel do Afiliado Oficial"
+          >
+            <PracaAffiliatePanel />
+          </ProtectedRoute>
+        );
       } else if (parts[1] === "registo-vendedor" || parts[1] === "cadastrar-vendedor") {
         content = <PracaRegistration mode="seller" />;
       } else if (parts[1] === "registo-afiliado" || parts[1] === "cadastrar-afiliado") {
@@ -112,11 +126,25 @@ function AppContent() {
       break;
     case "vendedor":
     case "painel-vendedor":
-      content = <PracaSellerPanel />;
+      content = (
+        <ProtectedRoute
+          allowedRoles={["SELLER", "ADMIN", "SUPER_ADMIN"]}
+          roleTitle="Painel do Vendedor da Praça"
+        >
+          <PracaSellerPanel />
+        </ProtectedRoute>
+      );
       break;
     case "afiliado":
     case "painel-afiliado":
-      content = <PracaAffiliatePanel />;
+      content = (
+        <ProtectedRoute
+          allowedRoles={["AFFILIATE", "ADMIN", "SUPER_ADMIN"]}
+          roleTitle="Painel do Afiliado Oficial"
+        >
+          <PracaAffiliatePanel />
+        </ProtectedRoute>
+      );
       break;
     case "registo-vendedor":
       content = <PracaRegistration mode="seller" />;

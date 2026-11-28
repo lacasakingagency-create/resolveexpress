@@ -196,19 +196,19 @@ export function Admin({ initialTab }: { initialTab?: string }) {
     );
   }
 
-  const [phone, setPhone] = useState(store.whatsapp || "244923111222");
+  const [phone, setPhone] = useState(store.whatsapp || "");
   const [msg, setMsg] = useState(store.whatsappDefault || "");
   const [supportPhoneInput, setSupportPhoneInput] = useState(
-    store.supportPhone || "+244 923 111 222"
+    store.supportPhone || ""
   );
   const [supportEmailInput, setSupportEmailInput] = useState(
-    store.supportEmail || "suporte@resolvemcx.ao"
+    store.supportEmail || ""
   );
   const [supportDaysInput, setSupportDaysInput] = useState(
-    store.supportDays || "Seg - Sáb"
+    store.supportDays || ""
   );
   const [supportHoursInput, setSupportHoursInput] = useState(
-    store.supportHours || "07h às 19h"
+    store.supportHours || ""
   );
   const [configDirty, setConfigDirty] = useState(false);
   const [commissionInput, setCommissionInput] = useState(store.partnerWallet.commissionRate);
@@ -257,12 +257,12 @@ export function Admin({ initialTab }: { initialTab?: string }) {
 
   useEffect(() => {
     if (!configDirty) {
-      setPhone(store.whatsapp || "244923111222");
+      setPhone(store.whatsapp || "");
       setMsg(store.whatsappDefault || "");
-      setSupportPhoneInput(store.supportPhone || "+244 923 111 222");
-      setSupportEmailInput(store.supportEmail || "suporte@resolvemcx.ao");
-      setSupportDaysInput(store.supportDays || "Seg - Sáb");
-      setSupportHoursInput(store.supportHours || "07h às 19h");
+      setSupportPhoneInput(store.supportPhone || "");
+      setSupportEmailInput(store.supportEmail || "");
+      setSupportDaysInput(store.supportDays || "");
+      setSupportHoursInput(store.supportHours || "");
       setCommissionInput(store.partnerWallet.commissionRate);
     }
   }, [
@@ -369,7 +369,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
     setHeroFormSecondaryBtn("Comprar Produtos");
     setHeroFormSecondaryTo("/produtos");
     setHeroFormFooterText("Atendimento rápido ao domicílio em toda a província do Huambo");
-    setHeroFormImage("https://images.unsplash.com/photo-1581578731548-c64695cc6952?q=85&w=1920&auto=format&fit=crop");
+    setHeroFormImage("");
     setHeroFormAssetRef(null);
     setHeroFormImageFit("cover");
     setHeroFormMobileImage("");
@@ -911,7 +911,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             id: `emp-${Date.now()}`,
             name: empName,
             phone: empPhone,
-            email: `${empName.toLowerCase().replace(/\s+/g, ".")}@resolveexpress.ao`,
+            email: "",
             role: empRole,
             department:
               empRole.includes("Apoio") || empRole.includes("Suporte")
@@ -968,7 +968,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             companyName,
             nif,
             contactName: "Administração",
-            phone: "923000000",
+            phone: "",
             services: ["Limpeza empresarial", "Manutenção comercial"],
             monthlyValueAOA: contractValue,
             status: "Ativo",
@@ -1039,12 +1039,10 @@ export function Admin({ initialTab }: { initialTab?: string }) {
       warranty: newProdWarranty.trim() || undefined,
       stock: Math.max(0, Math.floor(Number(newProdStock || 0))),
       unit: newProdUnit.trim() || "unidade",
-      image:
-        newProdImg.trim() ||
-        "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80",
+      image: newProdImg.trim() || "",
       imageFit: newProdImgFit,
-      rating: 5.0,
-      reviewsCount: 1,
+      rating: 0,
+      reviewsCount: 0,
       badge: newProdBadge.trim() || undefined,
       available: newProdAvailable,
       status: newProdAvailable ? "ATIVO" : "OCULTO",
@@ -1420,9 +1418,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
       description:
         newSvcDesc.trim() ||
         "Serviço profissional de alta qualidade com equipa verificada da Resolve Express.",
-      image:
-        newSvcImg.trim() ||
-        "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80",
+      image: newSvcImg.trim() || "",
       imageFit: newSvcImgFit,
     };
 
@@ -2133,7 +2129,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               const previewImgSrc =
                 previewMode === "mobile"
                   ? banner.mobileImage!.trim()
-                  : banner.image?.trim() || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1600&q=80";
+                  : banner.image?.trim() || "";
               const previewFit =
                 previewMode === "mobile"
                   ? banner.mobileImageFit || banner.imageFit
@@ -2151,15 +2147,21 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-0">
                     {/* Live Slide Preview */}
                     <div className="relative lg:col-span-6 xl:col-span-7 bg-neutral-900 min-h-[220px] sm:min-h-[260px] flex items-center overflow-hidden">
-                      <img
-                        src={previewImgSrc}
-                        alt={banner.titleStart}
-                        className={`absolute inset-0 h-full w-full ${
-                          previewFit === "contain"
-                            ? "object-contain p-4"
-                            : "object-cover object-center"
-                        }`}
-                      />
+                      {previewImgSrc ? (
+                        <img
+                          src={previewImgSrc}
+                          alt={banner.titleStart}
+                          className={`absolute inset-0 h-full w-full ${
+                            previewFit === "contain"
+                              ? "object-contain p-4"
+                              : "object-cover object-center"
+                          }`}
+                        />
+                      ) : (
+                        <div className="absolute inset-0 grid place-items-center bg-neutral-800/70">
+                          <Icon name="Image" className="size-10 text-white/25" />
+                        </div>
+                      )}
                       {hasAny && (
                         <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/20 pointer-events-none" />
                       )}
@@ -2835,13 +2837,19 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                         : "bg-mist"
                     }`}
                   >
-                    <img
-                      src={cat.image?.trim() || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"}
-                      alt={cat.name}
-                      className={`size-full ${
-                        cat.imageFit === "contain" ? "object-contain" : "object-cover object-center"
-                      }`}
-                    />
+                    {cat.image?.trim() ? (
+                      <img
+                        src={cat.image.trim()}
+                        alt={cat.name}
+                        className={`size-full ${
+                          cat.imageFit === "contain" ? "object-contain" : "object-cover object-center"
+                        }`}
+                      />
+                    ) : (
+                      <div className="size-full grid place-items-center">
+                        <Icon name={cat.icon} className="size-6 text-muted-foreground/40" />
+                      </div>
+                    )}
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
@@ -2922,15 +2930,21 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                                     : "bg-mist"
                                 }`}
                               >
-                                <img
-                                  src={s.image?.trim() || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"}
-                                  alt={s.name}
-                                  className={`size-full ${
-                                    s.imageFit === "contain"
-                                      ? "object-contain"
-                                      : "object-cover object-center"
-                                  }`}
-                                />
+                                {s.image?.trim() ? (
+                                  <img
+                                    src={s.image.trim()}
+                                    alt={s.name}
+                                    className={`size-full ${
+                                      s.imageFit === "contain"
+                                        ? "object-contain"
+                                        : "object-cover object-center"
+                                    }`}
+                                  />
+                                ) : (
+                                  <div className="size-full grid place-items-center">
+                                    <Icon name={cat.icon} className="size-4 text-muted-foreground/40" />
+                                  </div>
+                                )}
                               </div>
                               <div>
                                 <span className="font-semibold text-primary block">{s.name}</span>
@@ -4375,7 +4389,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               <Field
                 label="Contacto de Suporte (Telefone Visível)"
                 error={
-                  !validSupportPhone && "Indique um contacto válido (ex.: +244 923 111 222)."
+                  !validSupportPhone && "Indique um contacto telefónico válido com indicativo."
                 }
                 hint="Exibido na barra superior, rodapé e página de contactos."
               >
@@ -4388,7 +4402,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                       setSaved(false);
                     }}
                     className={inputCls}
-                    placeholder="+244 923 111 222"
+                    placeholder="Contacto de suporte"
                   />
                   <button
                     type="button"
@@ -4411,7 +4425,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               <Field
                 label="E-mail Oficial de Suporte"
                 error={
-                  !validSupportEmail && "Introduza um endereço de e-mail válido (ex.: suporte@resolvemcx.ao)."
+                  !validSupportEmail && "Introduza um endereço de e-mail válido."
                 }
                 hint="Exibido na página de contactos e rodapé da plataforma."
               >
@@ -4424,7 +4438,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                     setSaved(false);
                   }}
                   className={inputCls}
-                  placeholder="suporte@resolvemcx.ao"
+                  placeholder="E-mail oficial de suporte"
                 />
               </Field>
             </div>
@@ -4516,7 +4530,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             <Field
               label="Número de WhatsApp Business"
               error={
-                !validPhone && "Use só dígitos com indicativo, ex.: 244923000000."
+                !validPhone && "Use só dígitos com indicativo do país."
               }
               hint="Com indicativo do país, sem +. Utilizado no botão flutuante e links diretos de WhatsApp."
             >
@@ -4528,7 +4542,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                   setSaved(false);
                 }}
                 className={inputCls}
-                placeholder="244923111222"
+                placeholder="Ex.: 244..."
               />
             </Field>
 
@@ -4569,10 +4583,10 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                 Pré-visualização Pública (Cabeçalho / Rodapé / Contactos)
               </p>
               <p className="text-foreground">
-                📞 <strong>{supportPhoneInput || "+244 923 111 222"}</strong> · 📅{" "}
-                <strong>{supportDaysInput || "Seg - Sáb"}</strong> · ⏰{" "}
-                <strong>{supportHoursInput || "07h às 19h"}</strong> · ✉️{" "}
-                <strong>{supportEmailInput || "suporte@resolvemcx.ao"}</strong>
+                📞 <strong>{supportPhoneInput || "Não definido"}</strong> · 📅{" "}
+                <strong>{supportDaysInput || "Não definido"}</strong> · ⏰{" "}
+                <strong>{supportHoursInput || "Não definido"}</strong> · ✉️{" "}
+                <strong>{supportEmailInput || "Não definido"}</strong>
               </p>
             </div>
 
@@ -4586,7 +4600,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                   !validSupportEmail ||
                   !validSupportDays ||
                   !validSupportHours ||
-                  msg.trim().length < 5
+                  (msg.trim().length > 0 && msg.trim().length < 5)
                 }
                 onClick={async () => {
                   const cleanWhatsapp =
@@ -4743,11 +4757,17 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                     {ord.items.map((item, idx) => (
                       <div key={idx} className="flex items-center justify-between py-1.5 text-xs">
                         <div className="flex items-center gap-2">
-                          <img
-                            src={item.product?.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                            alt={item.product?.name || "Produto"}
-                            className="size-8 rounded object-cover border border-border"
-                          />
+                          {item.product?.image?.trim() ? (
+                            <img
+                              src={item.product.image.trim()}
+                              alt={item.product?.name || "Produto"}
+                              className="size-8 rounded object-cover border border-border"
+                            />
+                          ) : (
+                            <span className="size-8 rounded border border-border bg-mist grid place-items-center shrink-0">
+                              <Icon name="Package" className="size-4 text-muted-foreground/50" />
+                            </span>
+                          )}
                           <div>
                             <span className="font-semibold text-primary">{item.product.name}</span>
                             <span className="text-muted-foreground ml-2">× {item.quantity}</span>
@@ -4943,13 +4963,19 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                       ? "bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 flex items-center justify-center p-1"
                       : "bg-mist"
                   }`}>
-                    <img
-                      src={prod.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                      alt={prod.name}
-                      className={`size-full ${
-                        prod.imageFit === "contain" ? "object-contain" : "object-cover object-center"
-                      }`}
-                    />
+                    {prod.image?.trim() ? (
+                      <img
+                        src={prod.image.trim()}
+                        alt={prod.name}
+                        className={`size-full ${
+                          prod.imageFit === "contain" ? "object-contain" : "object-cover object-center"
+                        }`}
+                      />
+                    ) : (
+                      <div className="size-full grid place-items-center">
+                        <Icon name="Package" className="size-8 text-muted-foreground/35" />
+                      </div>
+                    )}
                     <div className="absolute top-2 left-2 flex flex-wrap gap-1">
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-black ${

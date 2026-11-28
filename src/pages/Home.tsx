@@ -26,9 +26,6 @@ import {
 } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 
-const HERO_IMG =
-  "https://t1200430000013113.p.clickup-attachments.com/t1200430000013113/984a4a2d-7064-50db-9294-be979c44e90d/asset-b8be4764e030ef88.webp?view=open";
-
 const norm = (s: string) =>
   s
     .toLowerCase()
@@ -138,12 +135,16 @@ export function Ticket({
       </div>
       <div className="my-4 border-t-2 border-dashed border-border" />
       {picked && (
-        <div className="mb-3 h-28 w-full overflow-hidden rounded-[var(--radius)] border border-border shadow-xs">
-          <img
-            src={picked.image?.trim() || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"}
-            alt={picked.name}
-            className="h-full w-full object-cover"
-          />
+        <div className="mb-3 h-28 w-full overflow-hidden rounded-[var(--radius)] border border-border bg-mist shadow-xs flex items-center justify-center">
+          {picked.image?.trim() ? (
+            <img
+              src={picked.image.trim()}
+              alt={picked.name}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <Icon name={cat?.icon || "Image"} className="size-8 text-muted-foreground/40" />
+          )}
         </div>
       )}
       <p className="font-display text-xl leading-tight font-bold">
@@ -189,15 +190,19 @@ export function CategoryCard({ c }: { c: Category }) {
       className="group flex flex-col overflow-hidden rounded-[var(--radius)] border border-border bg-paper text-left transition hover:-translate-y-1 hover:border-action/40 hover:shadow-lg focus:outline-hidden focus:ring-2 focus:ring-action cursor-pointer"
     >
       {/* Department Image Showcase - Full container presence */}
-      <div className="relative w-full h-48 sm:h-52 overflow-hidden rounded-t-[var(--radius)] bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 border-b border-border/60">
-        <img
-          src={c.image?.trim() || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"}
-          alt={c.name}
-          className={`w-full h-full transition-transform duration-500 group-hover:scale-105 ${
-            c.imageFit === "contain" ? "object-contain p-2" : "object-cover object-center"
-          }`}
-          loading="lazy"
-        />
+      <div className="relative w-full h-48 sm:h-52 overflow-hidden rounded-t-[var(--radius)] bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 border-b border-border/60 flex items-center justify-center">
+        {c.image?.trim() ? (
+          <img
+            src={c.image.trim()}
+            alt={c.name}
+            className={`w-full h-full transition-transform duration-500 group-hover:scale-105 ${
+              c.imageFit === "contain" ? "object-contain p-2" : "object-cover object-center"
+            }`}
+            loading="lazy"
+          />
+        ) : (
+          <Icon name={c.icon || "Image"} className="size-10 text-muted-foreground/35" />
+        )}
 
         {/* Floating Category Icon Badge */}
         <span className="absolute top-2.5 left-2.5 grid size-8 place-items-center rounded-lg bg-action text-action-ink shadow-xs backdrop-blur-xs">
@@ -271,19 +276,25 @@ export function ServiceCard({
         className={`relative h-48 sm:h-52 overflow-hidden ${
           svc.imageFit === "contain"
             ? "bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 flex items-center justify-center p-2"
-            : "bg-ink text-white"
+            : "bg-mist flex items-center justify-center"
         }`}
       >
-        <img
-          src={(svc.image?.trim() || cat.image?.trim()) || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"}
-          alt={svc.name}
-          className={`h-full w-full transition-transform duration-500 group-hover:scale-105 ${
-            svc.imageFit === "contain" ? "object-contain" : "object-cover object-center"
-          }`}
-          loading="lazy"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none" />
-        <span className="absolute top-3 left-3 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold backdrop-blur-xs text-white">
+        {(svc.image?.trim() || cat.image?.trim()) ? (
+          <>
+            <img
+              src={(svc.image?.trim() || cat.image?.trim())!}
+              alt={svc.name}
+              className={`h-full w-full transition-transform duration-500 group-hover:scale-105 ${
+                svc.imageFit === "contain" ? "object-contain" : "object-cover object-center"
+              }`}
+              loading="lazy"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none" />
+          </>
+        ) : (
+          <Icon name={cat.icon || "Wrench"} className="size-10 text-muted-foreground/35" />
+        )}
+        <span className="absolute top-3 left-3 rounded-full bg-primary/80 px-3 py-1 text-xs font-semibold backdrop-blur-xs text-white">
           {cat.name.replace("Resolve ", "")}
         </span>
       </div>
@@ -301,7 +312,7 @@ export function ServiceCard({
             {cfg.price ? `${t("ticket_from")} ${formatCurrency(cfg.price, store.currency)}` : t("ticket_on_quote")}
           </span>
           <span className="flex items-center gap-1 text-muted-foreground text-xs">
-            <Icon name="Star" className="size-3.5 text-amber-500 fill-amber-500" /> 4.9 ({t("ticket_verified")})
+            <Icon name="ShieldCheck" className="size-3.5 text-action" /> {t("ticket_verified")}
           </span>
           <span
             className={
@@ -418,7 +429,7 @@ export function Home() {
 
   // Auto rotation every 6 seconds (6000ms), paused on user interaction
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || heroBanners.length <= 1) return;
     const interval = setInterval(() => {
       setCurrentSlide((prev) => (prev + 1) % heroBanners.length);
     }, 6000);
@@ -426,10 +437,12 @@ export function Home() {
   }, [isPaused, heroBanners.length]);
 
   const nextSlide = () => {
+    if (heroBanners.length <= 1) return;
     setCurrentSlide((prev) => (prev + 1) % heroBanners.length);
   };
 
   const prevSlide = () => {
+    if (heroBanners.length <= 1) return;
     setCurrentSlide((prev) => (prev === 0 ? heroBanners.length - 1 : prev - 1));
   };
 
@@ -468,6 +481,41 @@ export function Home() {
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
         >
+          {/* Empty Hero Fallback when no banners have been uploaded by Admin */}
+          {heroBanners.length === 0 && (
+            <div className="relative z-10 flex w-full items-center justify-between px-6 py-12 sm:px-12 md:px-16 bg-gradient-to-br from-[#071B33] via-[#0E294B] to-[#12365A]">
+              <div className="max-w-xl text-white space-y-4">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white border border-white/20">
+                  <Icon name="ShieldCheck" className="size-3.5 text-action" />
+                  Resolve Express
+                </span>
+                <h1 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white">
+                  Serviços Especializados e Marketplace
+                </h1>
+                <p className="text-sm text-white/80 max-w-md">
+                  Solicite técnicos verificados ao domicílio ou explore os produtos publicados na plataforma.
+                </p>
+                <div className="flex flex-wrap gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => go("/servicos")}
+                    className="inline-flex items-center gap-2 rounded-[var(--radius)] bg-action px-5 py-2.5 text-xs sm:text-sm font-black text-action-ink shadow-md transition hover:bg-action-hover cursor-pointer"
+                  >
+                    <span>Explorar Serviços</span>
+                    <Icon name="ArrowRight" className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => go("/praca")}
+                    className="inline-flex items-center gap-2 rounded-[var(--radius)] bg-white/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-white border border-white/25 transition hover:bg-white/25 cursor-pointer"
+                  >
+                    <span>Visitar a Praça</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Banner Slides */}
           {heroBanners.map((banner, index) => {
             const isActive = index === currentSlide;
@@ -482,11 +530,8 @@ export function Home() {
               >
                 {/* Background Image - Responsive Desktop & Mobile */}
                 {(() => {
-                  const desktopUrl =
-                    banner.image?.trim() ||
-                    banner.mobileImage?.trim() ||
-                    "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1600&q=80";
-                  const mobileUrl = banner.mobileImage?.trim();
+                  const desktopUrl = banner.image?.trim() || banner.mobileImage?.trim() || "";
+                  const mobileUrl = banner.mobileImage?.trim() || "";
                   const desktopFitClass =
                     banner.imageFit === "contain" ? "object-contain p-4" : "object-cover object-center";
                   const mobileFitClass =
@@ -494,7 +539,13 @@ export function Home() {
                       ? "object-contain p-3"
                       : "object-cover object-center";
 
-                  if (mobileUrl) {
+                  if (!desktopUrl && !mobileUrl) {
+                    return (
+                      <div className="absolute inset-0 h-full w-full bg-gradient-to-br from-[#071B33] via-[#0E294B] to-[#12365A]" />
+                    );
+                  }
+
+                  if (mobileUrl && desktopUrl) {
                     return (
                       <>
                         <img
@@ -515,7 +566,7 @@ export function Home() {
 
                   return (
                     <img
-                      src={desktopUrl}
+                      src={desktopUrl || mobileUrl}
                       alt={banner.titleStart + " " + banner.titleHighlight}
                       className={`absolute inset-0 h-full w-full transition-transform duration-1000 ease-out ${desktopFitClass}`}
                       loading={index === 0 ? "eager" : "lazy"}
@@ -629,53 +680,56 @@ export function Home() {
             );
           })}
 
-          {/* Navigation Arrows */}
-          <button
-            type="button"
-            onClick={() => {
-              setIsPaused(true);
-              prevSlide();
-            }}
-            aria-label="Banner anterior"
-            className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 grid size-10 sm:size-11 place-items-center rounded-full bg-black/50 text-white border border-white/25 backdrop-blur-md transition hover:bg-action hover:border-action active:scale-90 cursor-pointer shadow-lg"
-          >
-            <Icon name="ChevronLeft" className="size-5 sm:size-6" />
-          </button>
+          {/* Navigation Arrows & Dots (only when >1 banner) */}
+          {heroBanners.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPaused(true);
+                  prevSlide();
+                }}
+                aria-label="Banner anterior"
+                className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 grid size-10 sm:size-11 place-items-center rounded-full bg-black/50 text-white border border-white/25 backdrop-blur-md transition hover:bg-action hover:border-action active:scale-90 cursor-pointer shadow-lg"
+              >
+                <Icon name="ChevronLeft" className="size-5 sm:size-6" />
+              </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setIsPaused(true);
-              nextSlide();
-            }}
-            aria-label="Próximo banner"
-            className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 grid size-10 sm:size-11 place-items-center rounded-full bg-black/50 text-white border border-white/25 backdrop-blur-md transition hover:bg-action hover:border-action active:scale-90 cursor-pointer shadow-lg"
-          >
-            <Icon name="ChevronRight" className="size-5 sm:size-6" />
-          </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPaused(true);
+                  nextSlide();
+                }}
+                aria-label="Próximo banner"
+                className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 grid size-10 sm:size-11 place-items-center rounded-full bg-black/50 text-white border border-white/25 backdrop-blur-md transition hover:bg-action hover:border-action active:scale-90 cursor-pointer shadow-lg"
+              >
+                <Icon name="ChevronRight" className="size-5 sm:size-6" />
+              </button>
 
-          {/* Indicators / Dots */}
-          <div className="absolute bottom-3 sm:bottom-4 inset-x-0 z-20 flex justify-center">
-            <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-full border border-white/20 backdrop-blur-md">
-              {heroBanners.map((banner, index) => {
-                const isActive = index === currentSlide;
-                return (
-                  <button
-                    key={banner.id}
-                    type="button"
-                    onClick={() => {
-                      setIsPaused(true);
-                      setCurrentSlide(index);
-                    }}
-                    aria-label={`Ir para banner ${index + 1}: ${banner.eyebrow}`}
-                    className={`h-2.5 rounded-full transition-all duration-300 cursor-pointer ${
-                      isActive ? "w-8 sm:w-10 bg-action" : "w-2.5 bg-white/50 hover:bg-white/80"
-                    }`}
-                  />
-                );
-              })}
-            </div>
-          </div>
+              <div className="absolute bottom-3 sm:bottom-4 inset-x-0 z-20 flex justify-center">
+                <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-full border border-white/20 backdrop-blur-md">
+                  {heroBanners.map((banner, index) => {
+                    const isActive = index === currentSlide;
+                    return (
+                      <button
+                        key={banner.id}
+                        type="button"
+                        onClick={() => {
+                          setIsPaused(true);
+                          setCurrentSlide(index);
+                        }}
+                        aria-label={`Ir para banner ${index + 1}: ${banner.eyebrow}`}
+                        className={`h-2.5 rounded-full transition-all duration-300 cursor-pointer ${
+                          isActive ? "w-8 sm:w-10 bg-action" : "w-2.5 bg-white/50 hover:bg-white/80"
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Quick Search & Location Bar beneath the Hero Carousel */}
@@ -748,6 +802,13 @@ export function Home() {
             </Btn>
           }
         >
+          {homeFeaturedProducts.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border bg-paper p-8 text-center text-sm text-muted-foreground">
+              <Icon name="ShoppingBag" className="mx-auto size-8 text-muted-foreground/40 mb-2" />
+              <p className="font-semibold text-primary">Ainda não existem produtos publicados na Loja Oficial.</p>
+              <p className="text-xs mt-1">Os produtos adicionados pela administração aparecerão aqui automaticamente.</p>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {homeFeaturedProducts.map((p) => {
               const currentPrice = p.promotionalPriceAOA || p.priceAOA;
@@ -760,20 +821,24 @@ export function Home() {
                 >
                   <div>
                     <div
-                      className={`relative h-44 w-full overflow-hidden ${
+                      className={`relative h-44 w-full overflow-hidden flex items-center justify-center ${
                         p.imageFit === "contain"
-                          ? "bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 flex items-center justify-center p-2"
-                          : "bg-neutral-100"
+                          ? "bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 p-2"
+                          : "bg-mist"
                       }`}
                     >
-                      <img
-                        src={p.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                        alt={p.name}
-                        className={`w-full h-full transition duration-300 group-hover:scale-105 ${
-                          p.imageFit === "contain" ? "object-contain" : "object-cover object-center"
-                        }`}
-                        loading="lazy"
-                      />
+                      {p.image?.trim() ? (
+                        <img
+                          src={p.image.trim()}
+                          alt={p.name}
+                          className={`w-full h-full transition duration-300 group-hover:scale-105 ${
+                            p.imageFit === "contain" ? "object-contain" : "object-cover object-center"
+                          }`}
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Icon name="Package" className="size-10 text-muted-foreground/35" />
+                      )}
                       <span className="absolute top-2.5 left-2.5 rounded-full bg-black/60 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
                         {p.category}
                       </span>
@@ -829,6 +894,7 @@ export function Home() {
               );
             })}
           </div>
+          )}
         </Section>
       </div>
 
@@ -905,6 +971,13 @@ export function Home() {
           </div>
 
           {/* Grid of Praça Products */}
+          {pracaHomeProducts.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border bg-paper p-8 text-center text-sm text-muted-foreground">
+              <Icon name="Store" className="mx-auto size-8 text-muted-foreground/40 mb-2" />
+              <p className="font-semibold text-primary">Ainda não existem produtos publicados na Praça.</p>
+              <p className="text-xs mt-1">Os produtos adicionados por vendedores verificados ou pela administração aparecerão aqui.</p>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {pracaHomeProducts.map((p) => {
               const currentPrice = p.promotionalPriceAOA || p.priceAOA;
@@ -919,20 +992,24 @@ export function Home() {
                   <div>
                     {/* Imagem do Produto com Tag de Condição e Promoção */}
                     <div
-                      className={`relative h-48 w-full overflow-hidden ${
+                      className={`relative h-48 w-full overflow-hidden flex items-center justify-center ${
                         p.imageFit === "contain"
-                          ? "bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 flex items-center justify-center p-3"
+                          ? "bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 p-3"
                           : "bg-slate-100 dark:bg-slate-800"
                       }`}
                     >
-                      <img
-                        src={p.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                        alt={p.name}
-                        className={`w-full h-full transition duration-300 group-hover:scale-105 ${
-                          p.imageFit === "contain" ? "object-contain" : "object-cover object-center"
-                        }`}
-                        loading="lazy"
-                      />
+                      {p.image?.trim() ? (
+                        <img
+                          src={p.image.trim()}
+                          alt={p.name}
+                          className={`w-full h-full transition duration-300 group-hover:scale-105 ${
+                            p.imageFit === "contain" ? "object-contain" : "object-cover object-center"
+                          }`}
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Icon name="ShoppingBag" className="size-10 text-muted-foreground/35" />
+                      )}
 
                       {/* Tag de Condição: Novo ou Usado */}
                       <span
@@ -978,7 +1055,7 @@ export function Home() {
                       {/* Localização do Produto: Província / Município / Bairro */}
                       <p className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground font-medium">
                         <Icon name="MapPin" className="size-3 text-action shrink-0" />
-                        <span className="truncate">{p.deliveryLocation || "Huambo · Cidade Alta"}</span>
+                        <span className="truncate">{p.deliveryLocation || "Angola"}</span>
                       </p>
                     </div>
                   </div>
@@ -1016,6 +1093,7 @@ export function Home() {
               );
             })}
           </div>
+          )}
 
           <div className="mt-6 text-center">
             <button
@@ -1031,6 +1109,7 @@ export function Home() {
       </div>
 
       {/* Serviços em Destaque */}
+      {featured.length > 0 && (
       <div className="bg-mist">
         <Section
           eyebrow={t("section_feat_eyebrow")}
@@ -1043,6 +1122,7 @@ export function Home() {
           </div>
         </Section>
       </div>
+      )}
 
       <Section
         eyebrow={t("why_eyebrow")}

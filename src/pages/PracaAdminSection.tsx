@@ -70,9 +70,7 @@ export function PracaAdminSection() {
   const [newCatName, setNewCatName] = useState("");
   const [newCatDesc, setNewCatDesc] = useState("");
   const [newCatIcon, setNewCatIcon] = useState("ShoppingBag");
-  const [newCatImage, setNewCatImage] = useState(
-    "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=800&auto=format&fit=crop&q=80"
-  );
+  const [newCatImage, setNewCatImage] = useState("");
   const [newCatCommission, setNewCatCommission] = useState(10);
   const [newCatAffCommission, setNewCatAffCommission] = useState(5);
   const [newCatSubcats, setNewCatSubcats] = useState("");
@@ -489,8 +487,8 @@ export function PracaAdminSection() {
       priceAOA: 5000,
       available: true,
       stock: 15,
-      sellerName: firstSeller?.storeName || "Vendedor Oficial Praça",
-      sellerId: firstSeller?.id || "seller-admin",
+      sellerName: firstSeller?.storeName || "",
+      sellerId: firstSeller?.id || "",
       sellerType: "PRACA_SELLER",
       category: firstPracaCat?.name || PRODUCT_CATEGORIES[1] || "Eletrónicos e Informática",
       image: "",
@@ -498,8 +496,8 @@ export function PracaAdminSection() {
       deliveryLocation: "Huambo e envio nacional",
       estimatedDelivery: "24h a 48h",
       unit: "unidade",
-      rating: 5.0,
-      reviewsCount: 1,
+      rating: 0,
+      reviewsCount: 0,
       isPraca: true,
       pracaCategoryId: firstPracaCat?.id,
       condition: "NOVO",
@@ -987,11 +985,17 @@ export function PracaAdminSection() {
                   <tr key={seller.id} className="hover:bg-slate-50/60">
                     <td className="p-3">
                       <div className="flex items-center gap-2.5">
-                        <img
-                          src={seller.logo?.trim() || "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=120"}
-                          alt={seller.storeName}
-                          className="size-9 rounded-lg object-cover border border-slate-200"
-                        />
+                        {seller.logo?.trim() ? (
+                          <img
+                            src={seller.logo.trim()}
+                            alt={seller.storeName}
+                            className="size-9 rounded-lg object-cover border border-slate-200"
+                          />
+                        ) : (
+                          <span className="size-9 rounded-lg border border-slate-200 bg-slate-100 grid place-items-center shrink-0">
+                            <Icon name="Store" className="size-4 text-slate-400" />
+                          </span>
+                        )}
                         <div>
                           <p className="font-bold text-slate-900">{seller.storeName}</p>
                           <p className="text-[11px] text-slate-500">{seller.ownerName}</p>
@@ -1089,11 +1093,17 @@ export function PracaAdminSection() {
               {pendingSellers.map((sel) => (
                 <div key={sel.id} className="rounded-2xl border border-slate-200 p-5 bg-slate-50/50">
                   <div className="flex items-start gap-3">
-                    <img
-                      src={sel.logo?.trim() || "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=120"}
-                      alt={sel.storeName}
-                      className="size-12 rounded-xl object-cover border border-slate-200"
-                    />
+                    {sel.logo?.trim() ? (
+                      <img
+                        src={sel.logo.trim()}
+                        alt={sel.storeName}
+                        className="size-12 rounded-xl object-cover border border-slate-200"
+                      />
+                    ) : (
+                      <span className="size-12 rounded-xl border border-slate-200 bg-slate-100 grid place-items-center shrink-0">
+                        <Icon name="Store" className="size-5 text-slate-400" />
+                      </span>
+                    )}
                     <div className="flex-1">
                       <div className="flex items-center justify-between">
                         <h4 className="font-bold text-slate-900">{sel.storeName}</h4>
@@ -1227,13 +1237,19 @@ export function PracaAdminSection() {
                     <tr key={p.id} className={`hover:bg-slate-50/60 ${!p.available ? "opacity-65" : ""}`}>
                       <td className="p-3">
                         <div className="flex items-center gap-2.5">
-                          <img
-                            src={p.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                            alt={p.name}
-                            className={`size-10 rounded-lg border border-slate-200 ${
-                              p.imageFit === "contain" ? "object-contain bg-slate-100 p-0.5" : "object-cover"
-                            }`}
-                          />
+                          {p.image?.trim() ? (
+                            <img
+                              src={p.image.trim()}
+                              alt={p.name}
+                              className={`size-10 rounded-lg border border-slate-200 ${
+                                p.imageFit === "contain" ? "object-contain bg-slate-100 p-0.5" : "object-cover"
+                              }`}
+                            />
+                          ) : (
+                            <span className="size-10 rounded-lg border border-slate-200 bg-slate-100 grid place-items-center shrink-0">
+                              <Icon name="Package" className="size-4 text-slate-400" />
+                            </span>
+                          )}
                           <div>
                             <p className="font-bold text-slate-900">{p.name}</p>
                             <p className="text-[11px] text-slate-500">{p.sku || p.id}</p>
@@ -1881,11 +1897,17 @@ export function PracaAdminSection() {
               >
                 <div>
                   <div className="relative mb-3 h-28 overflow-hidden rounded-xl">
-                    <img
-                      src={c.image?.trim() || "https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=600"}
-                      alt={c.name}
-                      className="size-full object-cover transition duration-300 group-hover:scale-105"
-                    />
+                    {c.image?.trim() ? (
+                      <img
+                        src={c.image.trim()}
+                        alt={c.name}
+                        className="size-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="size-full bg-slate-100 grid place-items-center">
+                        <Icon name="ShoppingBag" className="size-8 text-slate-300" />
+                      </div>
+                    )}
                     <div className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
                       {c.defaultCommissionRate}% Com.
                     </div>

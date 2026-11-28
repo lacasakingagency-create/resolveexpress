@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Icon, Btn, Field, inputCls, Empty } from "../ui/kit";
-import { useStore } from "../lib/store";
+import { useStore, getSupportContactInfo } from "../lib/store";
 import { StatusPill } from "./Other";
 
 export function EmployeePortal({
@@ -53,15 +53,29 @@ export function EmployeePortal({
   const [incidentSuccess, setIncidentSuccess] = useState(false);
 
   // Current logged in internal employee
+  const isAdminUser =
+    store.currentUser?.role === "ADMIN" || store.currentUser?.role === "SUPER_ADMIN";
   const employee =
-    store.employees.find((e) => e.email === store.currentUser?.email) ||
-    store.employees[0] || {
-      id: store.currentUser?.id || "emp-1",
-      name: store.currentUser?.name || "Manuel Chipindo",
-      role: "Especialista Operacional",
-      city: "Huambo",
-      phone: store.currentUser?.phone || "923456789",
+    store.employees.find(
+      (e) =>
+        (store.currentUser?.email && e.email === store.currentUser.email) ||
+        (store.currentUser?.id && e.id === store.currentUser.id)
+    ) ||
+    (isAdminUser ? store.employees[0] : undefined) || {
+      id: store.currentUser?.id || "emp",
+      name: store.currentUser?.name || "Colaborador",
+      role: "Equipa Operacional",
+      city: store.currentUser?.province || "Huambo",
+      phone: store.currentUser?.phone || "",
     };
+  const employeeInitials =
+    employee.name
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() || "")
+      .join("") || "EQ";
+  const supportInfo = getSupportContactInfo(store);
 
   // Internal company bookings assigned to internal employees
   const assignedTasks = store.bookings.filter(
@@ -131,7 +145,7 @@ export function EmployeePortal({
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-[calc(var(--radius)*1.5)] border border-border bg-ink p-6 text-white shadow-md">
         <div className="flex items-center gap-4">
           <div className="grid size-14 place-items-center rounded-2xl bg-action text-xl font-black text-action-ink">
-            JB
+            {employeeInitials}
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -366,18 +380,30 @@ export function EmployeePortal({
               Em caso de acidentes, impossibilidade de acesso ao domicílio, falta de água ou eletricidade, contacte o supervisor de turno imediatamente.
             </p>
             <div className="space-y-2 text-sm font-semibold">
-              <div className="flex items-center justify-between p-3 rounded bg-mist">
-                <span>Supervisor de Campo (Huambo Central):</span>
-                <a href="tel:+244923999111" className="text-primary underline">
-                  +244 923 999 111
-                </a>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded bg-mist">
-                <span>Logística & Armazém de Produtos:</span>
-                <a href="tel:+244923999222" className="text-primary underline">
-                  +244 923 999 222
-                </a>
-              </div>
+              {supportInfo.phone || supportInfo.email ? (
+                <>
+                  {supportInfo.phone && (
+                    <div className="flex items-center justify-between p-3 rounded bg-mist">
+                      <span>Supervisor / Central de Apoio:</span>
+                      <a href={`tel:${supportInfo.phone.replace(/\s+/g, "")}`} className="text-primary underline">
+                        {supportInfo.phone}
+                      </a>
+                    </div>
+                  )}
+                  {supportInfo.email && (
+                    <div className="flex items-center justify-between p-3 rounded bg-mist">
+                      <span>Email Operacional:</span>
+                      <a href={`mailto:${supportInfo.email}`} className="text-primary underline">
+                        {supportInfo.email}
+                      </a>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground p-3 rounded bg-mist">
+                  Contactos de supervisão ainda não configurados pela administração.
+                </p>
+              )}
             </div>
           </div>
         </div>

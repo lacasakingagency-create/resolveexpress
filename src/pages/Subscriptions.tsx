@@ -10,6 +10,10 @@ export function Subscriptions() {
   const [successPlan, setSuccessPlan] = useState<string | null>(null);
 
   const handleSubscribe = (plan: SubscriptionPlan) => {
+    if (!store.currentUser) {
+      go("/entrar");
+      return;
+    }
     setStore(() => ({
       subscriptionPlan: plan.id,
     }));

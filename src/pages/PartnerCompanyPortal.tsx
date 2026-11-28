@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Icon, go, Btn, Field, inputCls, Empty } from "../ui/kit";
-import { useStore, formatCurrency, kz } from "../lib/store";
+import { useStore, formatCurrency, kz, getSupportContactInfo } from "../lib/store";
 import { PRODUCT_CATEGORIES, type Product } from "../lib/data";
 import { ImageUploader } from "../ui/ImageUploader";
 
@@ -57,22 +57,75 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
     );
   }
 
-  // Partner company for demo
+  const isAdminUser =
+    store.currentUser?.role === "ADMIN" || store.currentUser?.role === "SUPER_ADMIN";
+
   const partner =
-    store.registeredPartners.find((p) => p.commercialName === store.currentUser?.companyName) ||
-    store.registeredPartners[0] || {
-      id: "partner-comp-1",
-    commercialName: "Distribuidora Águas do Huambo",
-    socialReason: "Águas Puras do Planalto Central, Lda.",
-    nif: "5401928392",
-    manager: "Eng. Paulo Vissapa",
-    phone: "923444888",
-    email: "comercial@aguashuambo.ao",
-    address: "Zona Industrial do Huambo, Lote 4B",
-    activityCategory: "Água e Gás",
-    description: "Distribuição autorizada de água mineral e garrafões.",
-    status: "Aprovado" as const,
-  };
+    store.registeredPartners.find(
+      (p) =>
+        p.id === store.currentUser?.id ||
+        (store.currentUser?.email && p.email === store.currentUser.email) ||
+        (store.currentUser?.companyName && p.commercialName === store.currentUser.companyName)
+    ) ||
+    (isAdminUser ? store.registeredPartners[0] : undefined);
+
+  // New product form
+  const [newProdName, setNewProdName] = useState("");
+  const [newProdDesc, setNewProdDesc] = useState("");
+  const [newProdPrice, setNewProdPrice] = useState(2500);
+  const [newProdPromo, setNewProdPromo] = useState<number | undefined>(undefined);
+  const [newProdStock, setNewProdStock] = useState(50);
+  const [newProdCat, setNewProdCat] = useState("Água e gás");
+  const [newProdImg, setNewProdImg] = useState("");
+  const [newProdImgFit, setNewProdImgFit] = useState<"cover" | "contain">("cover");
+  const [newProdSuccess, setNewProdSuccess] = useState(false);
+
+  // Payout request
+  const [payoutAmount, setPayoutAmount] = useState(30000);
+  const [payoutIban, setPayoutIban] = useState("");
+  const [payoutSuccess, setPayoutSuccess] = useState(false);
+
+  // Profile edit form
+  const [editCommercialName, setEditCommercialName] = useState(partner?.commercialName || "");
+  const [editSocialReason, setEditSocialReason] = useState(partner?.socialReason || "");
+  const [editManager, setEditManager] = useState(partner?.manager || "");
+  const [editPhone, setEditPhone] = useState(partner?.phone || "");
+  const [editEmail, setEditEmail] = useState(partner?.email || "");
+  const [profileSaved, setProfileSaved] = useState(false);
+
+  useEffect(() => {
+    if (partner) {
+      setEditCommercialName(partner.commercialName || "");
+      setEditSocialReason(partner.socialReason || "");
+      setEditManager(partner.manager || "");
+      setEditPhone(partner.phone || "");
+      setEditEmail(partner.email || "");
+    }
+  }, [partner?.id, partner?.commercialName, partner?.socialReason, partner?.manager, partner?.phone, partner?.email]);
+
+  if (!partner) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-20 text-center">
+        <div className="mx-auto mb-5 grid size-16 place-items-center rounded-2xl bg-amber-100 text-amber-700 shadow-xl">
+          <Icon name="Building2" className="size-8" />
+        </div>
+        <h1 className="font-display text-2xl sm:text-3xl font-black text-primary">
+          Empresa Parceira Não Configurada
+        </h1>
+        <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
+          Ainda não existe uma empresa parceira registada associada à sua conta. Complete o registo empresarial para aceder ao painel B2B.
+        </p>
+        <div className="mt-8 flex flex-col gap-3">
+          <Btn kind="action" onClick={() => go("/cadastro/empresa")}>
+            Registar Empresa Parceira
+          </Btn>
+          <Btn kind="ghost" onClick={() => go("/")}>
+            Voltar ao Início
+          </Btn>
+        </div>
+      </div>
+    );
+  }
 
   // Partner's products
   const companyProducts = store.products.filter(
@@ -84,28 +137,12 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
     o.sellerNames.includes(partner.commercialName)
   );
 
-  // New product form
-  const [newProdName, setNewProdName] = useState("");
-  const [newProdDesc, setNewProdDesc] = useState("");
-  const [newProdPrice, setNewProdPrice] = useState(2500);
-  const [newProdPromo, setNewProdPromo] = useState<number | undefined>(undefined);
-  const [newProdStock, setNewProdStock] = useState(50);
-  const [newProdCat, setNewProdCat] = useState("Água e gás");
-  const [newProdImg, setNewProdImg] = useState(
-    "https://images.unsplash.com/photo-1548839140-29a749e1bc4e?auto=format&fit=crop&w=600&q=80"
-  );
-  const [newProdImgFit, setNewProdImgFit] = useState<"cover" | "contain">("cover");
-  const [newProdSuccess, setNewProdSuccess] = useState(false);
-
-  // New service form
-  const [newSvcName, setNewSvcName] = useState("");
-  const [newSvcDesc, setNewSvcDesc] = useState("");
-  const [newSvcPrice, setNewSvcPrice] = useState(15000);
-
-  // Payout request
-  const [payoutAmount, setPayoutAmount] = useState(30000);
-  const [payoutIban, setPayoutIban] = useState("AO06 0040 0000 5555 4444 3333 1");
-  const [payoutSuccess, setPayoutSuccess] = useState(false);
+  const supportInfo = getSupportContactInfo(store);
+  const ratedCompanyProducts = companyProducts.filter((p) => typeof p.rating === "number" && p.rating > 0);
+  const avgCompanyRating =
+    ratedCompanyProducts.length > 0
+      ? (ratedCompanyProducts.reduce((sum, p) => sum + (p.rating || 0), 0) / ratedCompanyProducts.length).toFixed(1)
+      : null;
 
   const handleCreateProduct = (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,9 +329,11 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
                   Classificação Média
                 </span>
                 <p className="mt-2 font-display text-2xl font-black text-amber-500">
-                  4.9 ★
+                  {avgCompanyRating ? `${avgCompanyRating} ★` : "—"}
                 </p>
-                <p className="text-xs text-muted-foreground mt-1">Excelente reputação</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {avgCompanyRating ? "Baseado nas avaliações" : "Sem avaliações ainda"}
+                </p>
               </div>
             </div>
 
@@ -345,7 +384,13 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
                   key={prod.id}
                   className="flex gap-4 rounded-[var(--radius)] border border-border bg-paper p-4"
                 >
-                  <img src={prod.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"} alt={prod.name} className="size-20 rounded-xl object-cover" />
+                  {prod.image?.trim() ? (
+                    <img src={prod.image.trim()} alt={prod.name} className="size-20 rounded-xl object-cover" />
+                  ) : (
+                    <div className="size-20 rounded-xl bg-mist grid place-items-center text-muted-foreground shrink-0">
+                      <Icon name="Package" className="size-8 opacity-40" />
+                    </div>
+                  )}
                   <div className="flex-1 min-w-0">
                     <span className="text-xs text-muted-foreground block">{prod.category}</span>
                     <h4 className="font-bold text-primary truncate">{prod.name}</h4>
@@ -613,27 +658,51 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
             </h2>
             <div className="grid gap-3 @3xl:grid-cols-2">
               <Field label="Nome Comercial">
-                <input defaultValue={partner.commercialName} className={inputCls} />
+                <input value={editCommercialName} onChange={(e) => setEditCommercialName(e.target.value)} className={inputCls} />
               </Field>
               <Field label="Razão Social">
-                <input defaultValue={partner.socialReason} className={inputCls} />
+                <input value={editSocialReason} onChange={(e) => setEditSocialReason(e.target.value)} className={inputCls} />
               </Field>
               <Field label="NIF">
-                <input defaultValue={partner.nif} readOnly className={inputCls + " opacity-80"} />
+                <input value={partner.nif} readOnly className={inputCls + " opacity-80"} />
               </Field>
               <Field label="Gerente Responsável">
-                <input defaultValue={partner.manager} className={inputCls} />
+                <input value={editManager} onChange={(e) => setEditManager(e.target.value)} className={inputCls} />
               </Field>
               <Field label="Telefone">
-                <input defaultValue={partner.phone} className={inputCls} />
+                <input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} className={inputCls} />
               </Field>
               <Field label="Email">
-                <input defaultValue={partner.email} className={inputCls} />
+                <input value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className={inputCls} />
               </Field>
             </div>
-            <Btn kind="ink" className="min-h-10 text-xs">
-              Atualizar Dados da Empresa
-            </Btn>
+            <div className="flex items-center gap-3">
+              <Btn
+                kind="ink"
+                className="min-h-10 text-xs"
+                onClick={() => {
+                  setStore((st) => ({
+                    registeredPartners: st.registeredPartners.map((p) =>
+                      p.id === partner.id
+                        ? {
+                            ...p,
+                            commercialName: editCommercialName.trim() || p.commercialName,
+                            socialReason: editSocialReason.trim() || p.socialReason,
+                            manager: editManager.trim() || p.manager,
+                            phone: editPhone.trim() || p.phone,
+                            email: editEmail.trim() || p.email,
+                          }
+                        : p
+                    ),
+                  }));
+                  setProfileSaved(true);
+                  setTimeout(() => setProfileSaved(false), 3000);
+                }}
+              >
+                Atualizar Dados da Empresa
+              </Btn>
+              {profileSaved && <span className="text-xs font-bold text-ok">Dados atualizados com sucesso!</span>}
+            </div>
           </div>
         )}
 
@@ -647,8 +716,16 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
               A equipa de suporte a parceiros empresariais da Resolve Express em Huambo auxilia na integração de catálogo, logística de estafetas e liquidação de comissões.
             </p>
             <div className="rounded bg-mist p-3.5 text-sm space-y-1 font-semibold">
-              <p>📞 Suporte B2B: +244 923 888 777</p>
-              <p>✉️ Email: parceiros@resolveexpress.ao</p>
+              {supportInfo.phone || supportInfo.email ? (
+                <>
+                  {supportInfo.phone && <p>📞 Suporte B2B: {supportInfo.phone}</p>}
+                  {supportInfo.email && <p>✉️ Email: {supportInfo.email}</p>}
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Contactos de apoio ainda não configurados pela administração.
+                </p>
+              )}
             </div>
           </div>
         )}

@@ -35,12 +35,12 @@ export function Intermediario() {
     province: store.currentUser?.province || "Huambo",
     municipio: store.currentUser?.municipio || "Huambo",
     bairro: "",
-    image1: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1000&q=80",
+    image1: "",
     image2: "",
     image3: "",
     sellerName: store.currentUser?.name || "",
-    sellerPhone: store.currentUser?.phone || "923 111 222",
-    sellerWhatsapp: store.currentUser?.phone || "923 111 222",
+    sellerPhone: store.currentUser?.phone || "",
+    sellerWhatsapp: store.currentUser?.phone || "",
     sellerType: "PROPRIETARIO" as IntermediaryListing["sellerType"],
     spec1Key: "Ano / Modelo",
     spec1Val: "",
@@ -53,8 +53,8 @@ export function Intermediario() {
   const [showNegotiationModal, setShowNegotiationModal] = useState(false);
   const [negotiationForm, setNegotiationForm] = useState({
     buyerName: store.currentUser?.name || "",
-    buyerPhone: store.currentUser?.phone || "923 111 222",
-    buyerWhatsapp: store.currentUser?.phone || "923 111 222",
+    buyerPhone: store.currentUser?.phone || "",
+    buyerWhatsapp: store.currentUser?.phone || "",
     offeredPriceAOA: 0,
     inspectionRequested: true,
     escrowRequested: true,
@@ -67,8 +67,8 @@ export function Intermediario() {
     setActiveListing(listing);
     setNegotiationForm({
       buyerName: store.currentUser?.name || "",
-      buyerPhone: store.currentUser?.phone || "923 111 222",
-      buyerWhatsapp: store.currentUser?.phone || "923 111 222",
+      buyerPhone: store.currentUser?.phone || "",
+      buyerWhatsapp: store.currentUser?.phone || "",
       offeredPriceAOA: listing.priceAOA,
       inspectionRequested: true,
       escrowRequested: true,
@@ -110,7 +110,7 @@ export function Intermediario() {
         province: publishForm.province,
         municipio: publishForm.municipio,
         bairro: publishForm.bairro,
-        images: images.length > 0 ? images : ["https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80"],
+        images,
         features,
         sellerName: publishForm.sellerName || "Anunciante",
         sellerPhone: publishForm.sellerPhone,
@@ -419,12 +419,18 @@ export function Intermediario() {
                 <div>
                   {/* Photo Carousel Preview */}
                   <div className="relative h-56 w-full overflow-hidden bg-slate-100">
-                    <img
-                      src={item.images?.[0]?.trim() || "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80"}
-                      alt={item.title}
-                      className="size-full object-cover transition duration-300 group-hover:scale-105"
-                      loading="lazy"
-                    />
+                    {item.images?.[0]?.trim() ? (
+                      <img
+                        src={item.images[0].trim()}
+                        alt={item.title}
+                        className="size-full object-cover transition duration-300 group-hover:scale-105"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="size-full grid place-items-center bg-slate-200 text-slate-400">
+                        <Icon name="Briefcase" className="size-12" />
+                      </div>
+                    )}
                     <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                       <span className="rounded-full bg-black/60 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
                         {item.categoryName}
@@ -546,11 +552,17 @@ export function Intermediario() {
               {/* Photo Gallery */}
               <div>
                 <div className="relative h-72 w-full overflow-hidden rounded-2xl bg-slate-100">
-                  <img
-                    src={activeListing.images?.[activePhotoIndex]?.trim() || activeListing.images?.[0]?.trim() || "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80"}
-                    alt={activeListing.title}
-                    className="size-full object-cover"
-                  />
+                  {(activeListing.images?.[activePhotoIndex]?.trim() || activeListing.images?.[0]?.trim()) ? (
+                    <img
+                      src={activeListing.images?.[activePhotoIndex]?.trim() || activeListing.images?.[0]?.trim() || ""}
+                      alt={activeListing.title}
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <div className="size-full grid place-items-center bg-slate-200 text-slate-400">
+                      <Icon name="Briefcase" className="size-14" />
+                    </div>
+                  )}
                   <div className="absolute top-3 left-3 flex gap-2">
                     <span className="rounded-full bg-black/60 px-3 py-1 text-xs font-bold text-white backdrop-blur-xs">
                       {activeListing.condition}
@@ -574,7 +586,13 @@ export function Intermediario() {
                           activePhotoIndex === idx ? "border-[#E6540F]" : "border-slate-200 opacity-70"
                         }`}
                       >
-                        <img src={img?.trim() || "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80"} alt="" className="size-full object-cover" />
+                        {img?.trim() ? (
+                          <img src={img.trim()} alt="" className="size-full object-cover" />
+                        ) : (
+                          <div className="size-full grid place-items-center bg-slate-200 text-slate-400">
+                            <Icon name="Briefcase" className="size-5" />
+                          </div>
+                        )}
                       </button>
                     ))}
                   </div>

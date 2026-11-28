@@ -45,9 +45,17 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
     );
   }
 
-  const [ibanInput, setIbanInput] = useState("AO06 0040 0000 1234 5678 9012 3");
+  const [ibanInput, setIbanInput] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState(25000);
   const [withdrawSuccess, setWithdrawSuccess] = useState(false);
+
+  const proName = store.currentUser?.name || "Profissional Parceiro";
+  const proInitials = proName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("") || "PR";
 
   // Available jobs for independent partners
   const partnerBookings = store.bookings.filter(
@@ -56,6 +64,11 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
   const unassignedPartnerJobs = store.bookings.filter(
     (b) => b.provider === "INDEPENDENT_PARTNER" && !b.assignedTo && b.status !== "Cancelado"
   );
+  const ratedPartnerBookings = partnerBookings.filter((b) => typeof b.rating === "number" && b.rating > 0);
+  const avgPartnerRating =
+    ratedPartnerBookings.length > 0
+      ? (ratedPartnerBookings.reduce((sum, b) => sum + (b.rating || 0), 0) / ratedPartnerBookings.length).toFixed(1)
+      : null;
 
   const handleAcceptJob = (bookingId: string) => {
     setStore((st) => ({
@@ -64,11 +77,11 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
           ? {
               ...b,
               status: "Confirmado",
-              assignedTo: "Carlos Kaputo (Técnico Parceiro)",
+              assignedTo: `${proName} (Técnico Parceiro)`,
               assignedType: "PARTNER",
               history: [
                 ...b.history,
-                { at: new Date().toISOString(), status: "Confirmado", note: "Aceite pelo Parceiro Carlos Kaputo" },
+                { at: new Date().toISOString(), status: "Confirmado", note: `Aceite pelo Parceiro ${proName}` },
               ],
             }
           : b
@@ -120,7 +133,7 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-[calc(var(--radius)*1.5)] border border-border bg-paper p-6 shadow-xs">
         <div className="flex items-center gap-4">
           <div className="grid size-14 place-items-center rounded-2xl bg-action text-xl font-black text-action-ink">
-            CK
+            {proInitials}
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -132,7 +145,7 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
               </span>
             </div>
             <p className="text-sm text-muted-foreground">
-              Carlos Kaputo · Técnico Canalizador & Eletricista · Huambo, Angola
+              {proName} · {store.currentUser?.municipio || store.currentUser?.province || "Huambo, Angola"}
             </p>
           </div>
         </div>
@@ -156,7 +169,7 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
           { id: "jobs", label: `Solicitações & Trabalhos (${partnerBookings.length})`, icon: "Briefcase" },
           { id: "wallet", label: "Ganhos & Comissões", icon: "Banknote" },
           { id: "availability", label: "Horários & Disponibilidade", icon: "Clock" },
-          { id: "reviews", label: "Minhas Avaliações (4.9 ★)", icon: "Star" },
+          { id: "reviews", label: avgPartnerRating ? `Minhas Avaliações (${avgPartnerRating} ★)` : "Minhas Avaliações", icon: "Star" },
         ].map((t) => (
           <button
             key={t.id}
@@ -348,7 +361,7 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
                   value={ibanInput}
                   onChange={(e) => setIbanInput(e.target.value)}
                   className={inputCls}
-                  placeholder="AO06 0000 0000 0000 0000 0000 0"
+                  placeholder="IBAN da sua conta bancária"
                 />
               </Field>
             </div>
@@ -424,29 +437,38 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
 
       {tab === "reviews" && (
         <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="font-display text-4xl font-black text-amber-500">4.9</span>
-            <div>
-              <div className="text-amber-500 font-bold">★★★★★</div>
-              <p className="text-xs text-muted-foreground">Classificação média baseada em 28 avaliações</p>
-            </div>
-          </div>
-
-          <div className="space-y-3 mt-4">
-            {[
-              { author: "Maria C.", date: "Há 2 dias", rating: 5, comment: "Excelente profissional! Chegou a horas e resolveu o problema de canalização rapidamente." },
-              { author: "Paulo N.", date: "Há 1 semana", rating: 5, comment: "Muito educado e trabalho limpo. Recomendo vivamente a qualquer pessoa no Huambo." },
-            ].map((r, i) => (
-              <div key={i} className="rounded-[var(--radius)] border border-border bg-paper p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-primary">{r.author}</span>
-                  <span className="text-amber-500 font-bold">{"★".repeat(r.rating)}</span>
+          {ratedPartnerBookings.length > 0 && avgPartnerRating ? (
+            <>
+              <div className="flex items-center gap-3">
+                <span className="font-display text-4xl font-black text-amber-500">{avgPartnerRating}</span>
+                <div>
+                  <div className="text-amber-500 font-bold">{"★".repeat(Math.round(Number(avgPartnerRating)))}</div>
+                  <p className="text-xs text-muted-foreground">
+                    Classificação média baseada em {ratedPartnerBookings.length} avaliações
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground">{r.date}</p>
-                <p className="text-sm mt-2">"{r.comment}"</p>
               </div>
-            ))}
-          </div>
+
+              <div className="space-y-3 mt-4">
+                {ratedPartnerBookings.map((r) => (
+                  <div key={r.id} className="rounded-[var(--radius)] border border-border bg-paper p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-primary">{r.customer}</span>
+                      <span className="text-amber-500 font-bold">{"★".repeat(r.rating || 0)}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{r.date} · {r.service}</p>
+                    {r.reviewComment && <p className="text-sm mt-2">"{r.reviewComment}"</p>}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <Empty
+              icon="Star"
+              title="Sem avaliações ainda"
+              text="As avaliações reais deixadas pelos clientes após os serviços aparecerão aqui."
+            />
+          )}
         </div>
       )}
     </div>

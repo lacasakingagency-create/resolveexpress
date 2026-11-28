@@ -23,20 +23,25 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
     (initialTab as any) || "overview"
   );
 
-  // Current logged in seller profile or fallback to demo seller
-  const currentSeller: SellerRecord = useMemo(() => {
-    if (store.currentUser) {
-      const match = store.sellers.find(
-        (s) => s.userId === store.currentUser?.id || s.email === store.currentUser?.email
-      );
-      if (match) return match;
+  // Current logged in seller profile (strictly matched to authenticated user)
+  const currentSeller: SellerRecord | undefined = useMemo(() => {
+    if (!store.currentUser) return undefined;
+    const match = store.sellers.find(
+      (s) =>
+        s.userId === store.currentUser?.id ||
+        (s.email && store.currentUser?.email && s.email.toLowerCase() === store.currentUser.email.toLowerCase()) ||
+        (store.currentUser?.sellerId && s.id === store.currentUser.sellerId)
+    );
+    if (match) return match;
+    if (store.currentUser.role === "SUPER_ADMIN" || store.currentUser.role === "ADMIN") {
+      return store.sellers[0];
     }
-    // Default to the first demo seller
-    return store.sellers[0];
+    return undefined;
   }, [store.currentUser, store.sellers]);
 
   // Seller's products
   const sellerProducts = useMemo(() => {
+    if (!currentSeller) return [];
     return store.products.filter(
       (p) => p.sellerId === currentSeller.id || p.sellerName === currentSeller.storeName
     );
@@ -44,6 +49,7 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
 
   // Seller's orders
   const sellerOrders = useMemo(() => {
+    if (!currentSeller) return [];
     return store.productOrders.filter(
       (o) =>
         o.sellerId === currentSeller.id ||
@@ -79,8 +85,8 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
   const [pWarranty, setPWarranty] = useState("");
 
   // Commission calculations state
-  const platformRate = currentSeller.commissionRate || store.pracaSettings?.defaultPlatformCommission || 10;
-  const affiliateRate = currentSeller.affiliateCommissionRate || store.pracaSettings?.defaultAffiliateCommission || 5;
+  const platformRate = currentSeller?.commissionRate || store.pracaSettings?.defaultPlatformCommission || 10;
+  const affiliateRate = currentSeller?.affiliateCommissionRate || store.pracaSettings?.defaultAffiliateCommission || 5;
 
   // Real-time Calculator Helpers
   const calcPlatformFee = Math.max(0, Math.round((Number(pPrice || 0) * platformRate) / 100));
@@ -101,7 +107,7 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
     setPSku(`SKU-${Date.now().toString().slice(-6)}`);
     setPBrand("");
     setPCondition("NOVO");
-    setPImage("https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=600&q=80");
+    setPImage("");
     setPImageFit("cover");
     setPUnit("unidade");
     setPDeliveryLocation("Huambo");
@@ -189,8 +195,8 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
         promotionalPriceAOA: pPromoPrice ? Number(pPromoPrice) : undefined,
         available: true,
         stock: Number(pStock),
-        sellerName: currentSeller.storeName,
-        sellerId: currentSeller.id,
+        sellerName: currentSeller?.storeName || "",
+        sellerId: currentSeller?.id || "",
         sellerType: "PRACA_SELLER",
         image: pImage.trim(),
         imageFit: pImageFit,
@@ -204,8 +210,8 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
         warranty: pWarranty.trim() || undefined,
         badge: pShortDesc.trim() || undefined,
         isPraca: true,
-        rating: 5.0,
-        reviewsCount: 1,
+        rating: 0,
+        reviewsCount: 0,
         platformCommissionRate: platformRate,
         affiliateCommissionRate: affiliateRate,
         status: "ATIVO",
@@ -260,16 +266,16 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
 
   // Payout request modal
   const [showPayoutModal, setShowPayoutModal] = useState(false);
-  const [payoutAmount, setPayoutAmount] = useState<number>(currentSeller.netBalanceAOA || 50000);
+  const [payoutAmount, setPayoutAmount] = useState<number>(currentSeller?.netBalanceAOA || 0);
   const [payoutMethod, setPayoutMethod] = useState<"TRANSFERENCIA_BANCARIA" | "MULTICAIXA_EXPRESS">("TRANSFERENCIA_BANCARIA");
   const [payoutBank, setPayoutBank] = useState("Banco BAI");
-  const [payoutIban, setPayoutIban] = useState(currentSeller.bankAccount?.iban || "AO06.0040.0000.1234.5678.9012.3");
-  const [payoutHolder, setPayoutHolder] = useState(currentSeller.ownerName || currentSeller.storeName);
+  const [payoutIban, setPayoutIban] = useState(currentSeller?.bankAccount?.iban || "");
+  const [payoutHolder, setPayoutHolder] = useState(currentSeller?.ownerName || currentSeller?.storeName || "");
   const [payoutSuccess, setPayoutSuccess] = useState(false);
 
   const handleRequestPayout = (e: React.FormEvent) => {
     e.preventDefault();
-    if (payoutAmount <= 0 || payoutAmount > currentSeller.netBalanceAOA) return;
+    if (!currentSeller || payoutAmount <= 0 || payoutAmount > currentSeller.netBalanceAOA) return;
 
     const newRequest: PracaPayoutRequest = {
       id: `PAY-PRACA-${Date.now().toString().slice(-6)}`,
@@ -309,6 +315,60 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
   // Performance chart period filter
   const [chartPeriod, setChartPeriod] = useState<"day" | "week" | "month" | "year">("month");
 
+  const salesChartData = useMemo(() => {
+    const dayLabels = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+    const totals = [0, 0, 0, 0, 0, 0, 0];
+    sellerOrders.forEach((o) => {
+      const d = new Date(o.createdAt);
+      if (!Number.isNaN(d.getTime())) {
+        totals[d.getDay()] += o.totalAOA || 0;
+      }
+    });
+    const maxVal = Math.max(...totals, 1);
+    const orderedDays = [1, 2, 3, 4, 5, 6, 0];
+    return orderedDays.map((idx) => ({
+      label: dayLabels[idx],
+      val: totals[idx],
+      height: totals[idx] > 0 ? `${Math.max(12, Math.round((totals[idx] / maxVal) * 100))}%` : "4%",
+    }));
+  }, [sellerOrders]);
+
+  const totalOrdersRevenue = useMemo(
+    () => sellerOrders.reduce((s, o) => s + (o.totalAOA || 0), 0),
+    [sellerOrders]
+  );
+
+  const totalPaidPayoutsAOA = useMemo(() => {
+    if (!currentSeller) return 0;
+    return store.pracaPayoutRequests
+      .filter((p) => p.requesterId === currentSeller.id && p.status === "PAGO")
+      .reduce((s, p) => s + (p.amountAOA || 0), 0);
+  }, [store.pracaPayoutRequests, currentSeller]);
+
+  if (!currentSeller) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center space-y-4">
+        <div className="mx-auto size-16 rounded-2xl bg-slate-100 grid place-items-center text-slate-400">
+          <Icon name="Store" className="size-8" />
+        </div>
+        <h1 className="font-display text-2xl font-black text-primary">
+          Loja de Vendedor Não Configurada
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Ainda não existe uma loja na Praça associada à sua conta. Registe a sua loja para gerir produtos e vendas.
+        </p>
+        <div className="flex justify-center gap-3 pt-2">
+          <Btn kind="action" onClick={() => go("/praca/registo-vendedor")}>
+            Registar Minha Loja
+          </Btn>
+          <Btn kind="ghost" onClick={() => go("/praca")}>
+            Voltar à Praça
+          </Btn>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-20">
       {/* Header do Painel */}
@@ -316,12 +376,16 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <div className="size-14 rounded-2xl overflow-hidden bg-white p-0.5 border-2 border-action shadow-md">
-                <img
-                  src={currentSeller.logo?.trim() || "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=120"}
-                  alt={currentSeller.storeName}
-                  className="h-full w-full object-cover rounded-xl"
-                />
+              <div className="size-14 rounded-2xl overflow-hidden bg-white p-0.5 border-2 border-action shadow-md grid place-items-center">
+                {currentSeller.logo?.trim() ? (
+                  <img
+                    src={currentSeller.logo.trim()}
+                    alt={currentSeller.storeName}
+                    className="h-full w-full object-cover rounded-xl"
+                  />
+                ) : (
+                  <Icon name="Store" className="size-7 text-slate-400" />
+                )}
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -544,15 +608,7 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
 
               {/* Gráfico Visual em Barras Responsivas */}
               <div className="h-48 sm:h-56 w-full flex items-end gap-2 sm:gap-4 pt-4 border-b border-slate-100 dark:border-slate-800">
-                {[
-                  { label: "Seg", val: 45000, height: "45%" },
-                  { label: "Ter", val: 78000, height: "70%" },
-                  { label: "Qua", val: 32000, height: "35%" },
-                  { label: "Qui", val: 110000, height: "95%" },
-                  { label: "Sex", val: 92000, height: "82%" },
-                  { label: "Sáb", val: 125000, height: "100%" },
-                  { label: "Dom", val: 54000, height: "50%" },
-                ].map((item, idx) => (
+                {salesChartData.map((item, idx) => (
                   <div key={idx} className="flex-1 flex flex-col items-center gap-1 group">
                     <span className="text-[10px] font-bold text-slate-400 group-hover:text-action transition opacity-0 group-hover:opacity-100">
                       {kz(item.val)}
@@ -577,24 +633,34 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
                     Valor Líquido Recebido
                   </span>
                 </div>
-                <span>Total no período: <strong>{kz(536000)}</strong></span>
+                <span>Total no período: <strong>{kz(totalOrdersRevenue)}</strong></span>
               </div>
             </div>
 
             {/* Produtos Mais Vendidos da Loja */}
             <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
               <h3 className="font-display text-base font-bold text-primary dark:text-white mb-4">
-                Top Produtos Mais Vendidos
+                Produtos da Loja
               </h3>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {sellerProducts.slice(0, 4).map((prod) => (
+                {sellerProducts.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-muted-foreground">
+                    Ainda não adicionou produtos à sua loja.
+                  </p>
+                ) : sellerProducts.slice(0, 4).map((prod) => (
                   <div key={prod.id} className="py-3 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <img
-                        src={prod.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                        alt={prod.name}
-                        className="size-12 rounded-xl object-cover shrink-0 border"
-                      />
+                      {prod.image?.trim() ? (
+                        <img
+                          src={prod.image.trim()}
+                          alt={prod.name}
+                          className="size-12 rounded-xl object-cover shrink-0 border"
+                        />
+                      ) : (
+                        <div className="size-12 rounded-xl border bg-slate-100 grid place-items-center shrink-0">
+                          <Icon name="Package" className="size-5 text-slate-400" />
+                        </div>
+                      )}
                       <div>
                         <p className="font-bold text-xs sm:text-sm text-primary dark:text-white">
                           {prod.name}
@@ -666,11 +732,17 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
                       <tr key={prod.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-3">
-                            <img
-                              src={prod.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                              alt={prod.name}
-                              className="size-10 rounded-lg object-cover shrink-0 border"
-                            />
+                            {prod.image?.trim() ? (
+                              <img
+                                src={prod.image.trim()}
+                                alt={prod.name}
+                                className="size-10 rounded-lg object-cover shrink-0 border"
+                              />
+                            ) : (
+                              <div className="size-10 rounded-lg border bg-slate-100 grid place-items-center shrink-0">
+                                <Icon name="Package" className="size-4 text-slate-400" />
+                              </div>
+                            )}
                             <div className="min-w-0">
                               <p className="font-bold text-primary dark:text-white truncate max-w-[200px]">
                                 {prod.name}
@@ -908,9 +980,9 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
                 <p className="text-xs font-bold text-slate-500">Total Já Transferido</p>
                 <p className="mt-2 text-3xl font-black text-primary dark:text-white">
-                  {kz(345000 - currentSeller.netBalanceAOA - currentSeller.pendingBalanceAOA)}
+                  {kz(totalPaidPayoutsAOA)}
                 </p>
-                <p className="text-[11px] text-slate-500 mt-1">Concluído via BAI / BFA</p>
+                <p className="text-[11px] text-slate-500 mt-1">Transferências concluídas</p>
               </div>
             </div>
 
@@ -1334,7 +1406,7 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
                         required
                         value={payoutIban}
                         onChange={(e) => setPayoutIban(e.target.value)}
-                        placeholder="AO06.0040.0000.1234.5678.9012.3"
+                        placeholder="IBAN da conta"
                         className={inputCls}
                       />
                     </div>

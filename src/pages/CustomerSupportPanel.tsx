@@ -105,6 +105,9 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
       (t) => t.category === "Reclamações de serviços" || t.category === "Reembolsos" || t.category === "Cancelamentos"
     ).length;
 
+    const resolutionRate =
+      list.length > 0 ? `${Math.round((resolvedToday / list.length) * 100)}%` : "—";
+
     return {
       openTickets,
       awaitingCustomer,
@@ -112,8 +115,10 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
       forwardedAdmin,
       resolvedToday,
       complaints,
-      avgResponseTime: "12 min",
-      csatRate: "98.4%",
+      avgResponseTime: list.some((t) => Boolean(t.response || (t.messages && t.messages.length > 1)))
+        ? "Ativo"
+        : "—",
+      csatRate: resolutionRate,
     };
   }, [store.supportTickets]);
 
@@ -142,7 +147,7 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
     const newMsg: TicketMessage = {
       id: `msg-${Date.now()}`,
       sender: "SUPPORT",
-      senderName: store.currentUser?.name || "Teresa Cambinda",
+      senderName: store.currentUser?.name || "Apoio ao Cliente",
       text: replyText.trim(),
       at: new Date().toISOString(),
     };
@@ -324,7 +329,7 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
       subject: newTicketForm.subject.trim(),
       message: newTicketForm.description.trim(),
       status: "Novo",
-      assignedTo: store.currentUser?.name || "Teresa Cambinda",
+      assignedTo: store.currentUser?.name || "Apoio ao Cliente",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       messages: [
@@ -645,7 +650,7 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
                     <span className="font-bold text-primary dark:text-white text-sm">{activeTicket.customerName}</span>
                     <a
                       href={`https://wa.me/244${activeTicket.customerPhone.replace(/\D/g, "")}?text=${encodeURIComponent(
-                        `Olá ${activeTicket.customerName}, fala a Teresa da equipa de Apoio ao Cliente da Resolve Express referente ao seu pedido/atendimento ${activeTicket.id}.`
+                        `Olá ${activeTicket.customerName}, da equipa de Apoio ao Cliente da Resolve Express referente ao seu pedido/atendimento ${activeTicket.id}.`
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -832,7 +837,7 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
                 <Field label="Nome do Cliente *">
                   <input
                     type="text"
-                    placeholder="Ex: João Baptista"
+                    placeholder="Nome completo do cliente"
                     value={newTicketForm.customerName}
                     onChange={(e) => setNewTicketForm({ ...newTicketForm, customerName: e.target.value })}
                     className={inputCls}
@@ -843,7 +848,7 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
                 <Field label="Contacto Telefónico *">
                   <input
                     type="tel"
-                    placeholder="Ex: 923 111 222"
+                    placeholder="9XX XXX XXX"
                     value={newTicketForm.customerPhone}
                     onChange={(e) => setNewTicketForm({ ...newTicketForm, customerPhone: e.target.value })}
                     className={inputCls}

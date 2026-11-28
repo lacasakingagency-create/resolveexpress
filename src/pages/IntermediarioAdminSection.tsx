@@ -212,11 +212,17 @@ export function IntermediarioAdminSection() {
               return (
                 <div key={item.id} className="p-4 flex flex-col md:flex-row items-start justify-between gap-4 hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition">
                   <div className="flex items-start gap-3.5">
-                    <img
-                      src={(item.images && item.images[0]?.trim()) || "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80"}
-                      alt={item.title}
-                      className="size-20 rounded-xl object-cover border border-border shrink-0"
-                    />
+                    {item.images && item.images[0]?.trim() ? (
+                      <img
+                        src={item.images[0].trim()}
+                        alt={item.title}
+                        className="size-20 rounded-xl object-cover border border-border shrink-0"
+                      />
+                    ) : (
+                      <div className="size-20 rounded-xl border border-border bg-mist grid place-items-center shrink-0">
+                        <Icon name="Briefcase" className="size-6 text-muted-foreground/40" />
+                      </div>
+                    )}
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="font-display text-sm font-bold text-primary">

@@ -45,7 +45,7 @@ export function PaymentCheckoutModal({
   const [selectedMethod, setSelectedMethod] = useState<"mcx" | "ref" | "transfer" | "cash" | "wallet">("mcx");
 
   // Multicaixa Express State
-  const [mcxPhone, setMcxPhone] = useState(customerPhone || store.currentUser?.phone || "923111222");
+  const [mcxPhone, setMcxPhone] = useState(customerPhone || store.currentUser?.phone || "");
   const [mcxStep, setMcxStep] = useState<"input" | "waiting" | "success">("input");
   const [mcxTimer, setMcxTimer] = useState(300); // 5 minutes countdown
   const [mcxTransactionId, setMcxTransactionId] = useState("");
@@ -845,30 +845,42 @@ export function PaymentCheckoutModal({
                 <span className="text-muted-foreground font-sans">Banco Selecionado:</span>
                 <span className="font-bold text-primary font-sans">{currentBank.name}</span>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-muted-foreground font-sans">Titular da Conta:</span>
-                <span className="font-bold text-primary">{currentBank.holder}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-muted-foreground font-sans">NIF da Empresa:</span>
-                <span className="font-bold text-primary">{currentBank.nif}</span>
-              </div>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pt-2 border-t border-border">
-                <span className="text-muted-foreground font-sans">IBAN Angolano:</span>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-action text-sm select-all">
-                    {currentBank.iban}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyText(currentBank.iban, "iban")}
-                    className="p-1 rounded hover:bg-mist text-muted-foreground hover:text-foreground"
-                    title="Copiar IBAN"
-                  >
-                    <Icon name={ibanCopied ? "Check" : "Copy"} className="size-4 text-action" />
-                  </button>
-                </div>
-              </div>
+              {currentBank.iban ? (
+                <>
+                  {currentBank.holder && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-muted-foreground font-sans">Titular da Conta:</span>
+                      <span className="font-bold text-primary">{currentBank.holder}</span>
+                    </div>
+                  )}
+                  {currentBank.nif && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-muted-foreground font-sans">NIF da Empresa:</span>
+                      <span className="font-bold text-primary">{currentBank.nif}</span>
+                    </div>
+                  )}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pt-2 border-t border-border">
+                    <span className="text-muted-foreground font-sans">IBAN Angolano:</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-action text-sm select-all">
+                        {currentBank.iban}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyText(currentBank.iban, "iban")}
+                        className="p-1 rounded hover:bg-mist text-muted-foreground hover:text-foreground"
+                        title="Copiar IBAN"
+                      >
+                        <Icon name={ibanCopied ? "Check" : "Copy"} className="size-4 text-action" />
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="font-sans text-xs text-muted-foreground pt-1">
+                  Dados bancários / IBAN deste banco ainda não configurados pela administração.
+                </p>
+              )}
             </div>
 
             {/* Proof Upload & Details */}
@@ -904,7 +916,7 @@ export function PaymentCheckoutModal({
                   type="text"
                   value={proofNote}
                   onChange={(e) => setProofNote(e.target.value)}
-                  placeholder="Ex: Transferido a partir da conta de Manuel Silva"
+                  placeholder="Ex: Transferência efetuada pela sua conta bancária"
                   className={inputCls}
                 />
               </Field>

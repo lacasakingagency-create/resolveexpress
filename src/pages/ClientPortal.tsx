@@ -16,6 +16,16 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
   const [store, setStore] = useStore();
   const [activeTab, setActiveTab] = useState<string>(defaultSection || "inicio");
   const [portalError, setPortalError] = useState<string | null>(null);
+  const [portalNotice, setPortalNotice] = useState<string | null>(null);
+  const [profileName, setProfileName] = useState(store.currentUser?.name || "");
+  const [profilePhone, setProfilePhone] = useState(store.currentUser?.phone || "");
+  const [profileEmail, setProfileEmail] = useState(store.currentUser?.email || "");
+
+  useEffect(() => {
+    setProfileName(store.currentUser?.name || "");
+    setProfilePhone(store.currentUser?.phone || "");
+    setProfileEmail(store.currentUser?.email || "");
+  }, [store.currentUser?.id, store.currentUser?.name, store.currentUser?.phone, store.currentUser?.email]);
 
   useEffect(() => {
     if (defaultSection) setActiveTab(defaultSection);
@@ -120,8 +130,8 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
     if (!ticketSubject.trim() || !ticketMsg.trim()) return;
     const ticket = {
       id: `TCK-${Math.floor(1000 + Math.random() * 9000)}`,
-      customerName: store.currentUser?.name || "Cliente Resolve",
-      customerPhone: store.currentUser?.phone || "923111222",
+      customerName: store.currentUser?.name || "Cliente",
+      customerPhone: store.currentUser?.phone || "",
       subject: ticketSubject.trim(),
       message: ticketMsg.trim(),
       status: "Aberto" as const,
@@ -186,6 +196,21 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
           </button>
         </div>
       )}
+      {portalNotice && (
+        <div className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+          <div className="flex items-center gap-2">
+            <Icon name="CheckCircle" className="size-4 shrink-0" />
+            <span>{portalNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPortalNotice(null)}
+            className="text-emerald-800 hover:underline font-bold"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
 
       {/* Top Banner Profile */}
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-[calc(var(--radius)*1.5)] border border-border bg-paper p-6 shadow-xs">
@@ -203,7 +228,9 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
               </span>
             </div>
             <p className="text-sm text-muted-foreground">
-              {store.currentUser?.name} · {store.currentUser?.bairro || "Cidade Alta"}, Huambo
+              {store.currentUser?.name}
+              {store.currentUser?.bairro ? ` · ${store.currentUser.bairro}` : ""}
+              {store.currentUser?.province ? ` · ${store.currentUser.province}` : " · Huambo"}
             </p>
           </div>
         </div>
@@ -331,19 +358,33 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                     Ir para a Loja Completa →
                   </button>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2 @3xl:grid-cols-4">
-                  {store.products.slice(0, 4).map((prod) => (
-                    <div key={prod.id} className="rounded-[var(--radius)] border border-border bg-paper p-3 text-sm">
-                      <img src={prod.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"} alt={prod.name} className="h-28 w-full object-cover rounded mb-2" />
-                      <p className="font-bold truncate text-primary">{prod.name}</p>
-                      <p className="text-xs text-muted-foreground truncate">{prod.sellerName}</p>
-                      <p className="font-black text-primary mt-1">{kz(prod.priceAOA)}</p>
-                      <Btn kind="action" className="w-full min-h-8 text-xs mt-2" onClick={() => go("/produtos")}>
-                        Comprar
-                      </Btn>
-                    </div>
-                  ))}
-                </div>
+                {store.products.length > 0 ? (
+                  <div className="grid gap-4 sm:grid-cols-2 @3xl:grid-cols-4">
+                    {store.products.slice(0, 4).map((prod) => (
+                      <div key={prod.id} className="rounded-[var(--radius)] border border-border bg-paper p-3 text-sm">
+                        {prod.image?.trim() ? (
+                          <img src={prod.image.trim()} alt={prod.name} className="h-28 w-full object-cover rounded mb-2" />
+                        ) : (
+                          <div className="h-28 w-full rounded mb-2 bg-mist grid place-items-center text-muted-foreground">
+                            <Icon name="Package" className="size-8 opacity-40" />
+                          </div>
+                        )}
+                        <p className="font-bold truncate text-primary">{prod.name}</p>
+                        <p className="text-xs text-muted-foreground truncate">{prod.sellerName}</p>
+                        <p className="font-black text-primary mt-1">{kz(prod.priceAOA)}</p>
+                        <Btn kind="action" className="w-full min-h-8 text-xs mt-2" onClick={() => go("/produtos")}>
+                          Comprar
+                        </Btn>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <Empty
+                    icon="Package"
+                    title="Sem produtos publicados"
+                    text="Os produtos adicionados pela administração e lojas aparecerão aqui."
+                  />
+                )}
               </div>
             </div>
           )}
@@ -415,12 +456,18 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                       className="group flex flex-col overflow-hidden rounded-[var(--radius)] border border-border bg-paper shadow-xs transition hover:border-action/40 hover:shadow-md"
                     >
                       <div className="relative h-44 overflow-hidden bg-ink">
-                        <img
-                          src={svc.image?.trim() || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"}
-                          alt={svc.name}
-                          className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          loading="lazy"
-                        />
+                        {svc.image?.trim() ? (
+                          <img
+                            src={svc.image.trim()}
+                            alt={svc.name}
+                            className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="size-full grid place-items-center bg-gradient-to-br from-slate-800 to-slate-900 text-white/40">
+                            <Icon name="Wrench" className="size-10" />
+                          </div>
+                        )}
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
                         <span className="absolute bottom-2.5 left-3 rounded-full bg-black/50 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-xs">
                           {CATEGORIES.find((c) => c.id === svc.categoryId)?.name || ""}
@@ -471,22 +518,36 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                 </Btn>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {store.products.map((p) => (
-                  <div key={p.id} className="rounded-[var(--radius)] border border-border bg-paper p-4 shadow-xs">
-                    <img src={p.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"} alt={p.name} className="h-36 w-full object-cover rounded mb-3" />
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-action">{p.category}</span>
-                    <h4 className="font-display font-bold text-primary truncate">{p.name}</h4>
-                    <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{p.description}</p>
-                    <div className="mt-3 flex items-center justify-between border-t border-border pt-2">
-                      <span className="font-display text-base font-black text-primary">{kz(p.priceAOA)}</span>
-                      <Btn kind="action" className="min-h-8 text-xs" onClick={() => go("/produtos")}>
-                        Comprar
-                      </Btn>
+              {store.products.length > 0 ? (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {store.products.map((p) => (
+                    <div key={p.id} className="rounded-[var(--radius)] border border-border bg-paper p-4 shadow-xs">
+                      {p.image?.trim() ? (
+                        <img src={p.image.trim()} alt={p.name} className="h-36 w-full object-cover rounded mb-3" />
+                      ) : (
+                        <div className="h-36 w-full rounded mb-3 bg-mist grid place-items-center text-muted-foreground">
+                          <Icon name="Package" className="size-10 opacity-40" />
+                        </div>
+                      )}
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-action">{p.category}</span>
+                      <h4 className="font-display font-bold text-primary truncate">{p.name}</h4>
+                      <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{p.description}</p>
+                      <div className="mt-3 flex items-center justify-between border-t border-border pt-2">
+                        <span className="font-display text-base font-black text-primary">{kz(p.priceAOA)}</span>
+                        <Btn kind="action" className="min-h-8 text-xs" onClick={() => go("/produtos")}>
+                          Comprar
+                        </Btn>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <Empty
+                  icon="Package"
+                  title="Sem produtos disponíveis"
+                  text="Ainda não existem produtos publicados na loja."
+                />
+              )}
             </div>
           )}
 
@@ -522,7 +583,13 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                         {order.items.map((item, idx) => (
                           <div key={idx} className="flex items-center justify-between text-sm py-1">
                             <div className="flex items-center gap-3">
-                              <img src={item.product?.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"} alt={item.product?.name || "Produto"} className="size-10 rounded object-cover" />
+                              {item.product?.image?.trim() ? (
+                                <img src={item.product.image.trim()} alt={item.product?.name || "Produto"} className="size-10 rounded object-cover" />
+                              ) : (
+                                <div className="size-10 rounded bg-mist grid place-items-center text-muted-foreground shrink-0">
+                                  <Icon name="Package" className="size-5 opacity-45" />
+                                </div>
+                              )}
                               <div>
                                 <p className="font-bold text-primary">{item.product.name}</p>
                                 <p className="text-xs text-muted-foreground">
@@ -569,8 +636,11 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                               <Icon name="CreditCard" className="size-3.5" /> Pagar Agora ({kz(order.totalAOA)})
                             </Btn>
                           )}
-                          <Btn kind="ghost" className="min-h-8 text-xs" onClick={() => alert(`Recibo ${order.id} emitido!`)}>
-                            Baixar Recibo
+                          <Btn kind="ghost" className="min-h-8 text-xs" onClick={() => {
+                            setPortalNotice(`Recibo da encomenda ${order.id} (${kz(order.totalAOA)}) pronto para consulta.`);
+                            setTimeout(() => setPortalNotice(null), 4000);
+                          }}>
+                            Ver Recibo
                           </Btn>
                           <Btn kind="ink" className="min-h-8 text-xs" onClick={() => go("/produtos")}>
                             Comprar Novamente
@@ -619,9 +689,9 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
 
                     <div className="mt-3 grid gap-3 @3xl:grid-cols-2">
                       <div className="flex items-start gap-3">
-                        {findService(b.serviceId)?.image && (
+                        {findService(b.serviceId)?.image?.trim() && (
                           <img
-                            src={findService(b.serviceId)!.image?.trim() || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"}
+                            src={findService(b.serviceId)!.image!.trim()}
                             alt={b.service}
                             className="size-16 rounded-[var(--radius)] object-cover shrink-0 border border-border shadow-xs"
                           />
@@ -721,9 +791,9 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                   const s = findService(b.serviceId);
                   return (
                     <div key={b.id} className="flex items-center gap-4 rounded-[var(--radius)] border border-border bg-paper p-4 shadow-xs">
-                      {s?.image ? (
+                      {s?.image?.trim() ? (
                         <img
-                          src={s.image?.trim() || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"}
+                          src={s.image.trim()}
                           alt={b.service}
                           className="size-16 rounded-[var(--radius)] object-cover shrink-0 border border-border"
                         />
@@ -752,22 +822,39 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
               <h2 className="font-display text-2xl font-black text-primary">
                 Os Meus Profissionais Favoritos
               </h2>
-              <div className="grid gap-4 @3xl:grid-cols-2">
-                {[
-                  { name: "João Baptista", service: "Limpeza & Organização", rating: "4.9 ★", jobs: "82 serviços" },
-                  { name: "Carlos Kaputo", service: "Canalização & Eletricidade", rating: "5.0 ★", jobs: "54 serviços" },
-                ].map((fav, i) => (
-                  <div key={i} className="flex items-center justify-between rounded-[var(--radius)] border border-border bg-paper p-4">
-                    <div>
-                      <p className="font-bold text-primary">{fav.name}</p>
-                      <p className="text-xs text-muted-foreground">{fav.service} · {fav.jobs}</p>
-                    </div>
-                    <span className="text-xs font-bold text-amber-500 bg-amber-500/10 px-2.5 py-1 rounded-full">
-                      {fav.rating}
-                    </span>
+              {(() => {
+                const ratedPros = userBookings.filter((b) => b.assignedTo && (b.rating || b.status === "Concluído"));
+                if (ratedPros.length === 0) {
+                  return (
+                    <Empty
+                      icon="Heart"
+                      title="Sem profissionais favoritos ainda"
+                      text="Quando concluir e avaliar serviços realizados pelos nossos profissionais, eles aparecerão aqui."
+                    />
+                  );
+                }
+                return (
+                  <div className="grid gap-4 @3xl:grid-cols-2">
+                    {ratedPros.map((b) => (
+                      <div key={b.id} className="flex items-center justify-between rounded-[var(--radius)] border border-border bg-paper p-4">
+                        <div>
+                          <p className="font-bold text-primary">{b.assignedTo}</p>
+                          <p className="text-xs text-muted-foreground">{b.service} · {b.date}</p>
+                        </div>
+                        {b.rating ? (
+                          <span className="text-xs font-bold text-amber-500 bg-amber-500/10 px-2.5 py-1 rounded-full">
+                            {b.rating}.0 ★
+                          </span>
+                        ) : (
+                          <span className="text-xs font-semibold text-ok bg-ok/10 px-2.5 py-1 rounded-full">
+                            Concluído
+                          </span>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                );
+              })()}
             </div>
           )}
 
@@ -831,12 +918,12 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                   className="min-h-10 text-xs"
                   onClick={() =>
                     setCheckoutItem({
-                      id: `TESTE-${Math.floor(1000 + Math.random() * 9000)}`,
-                      title: "Demonstração dos Métodos de Pagamento",
+                      id: `PAG-${Math.floor(1000 + Math.random() * 9000)}`,
+                      title: "Simulação de Métodos de Pagamento",
                       type: "order",
                       totalAOA: 15000,
-                      customerName: store.currentUser?.name || "Cliente Resolve",
-                      customerPhone: store.currentUser?.phone || "923111222",
+                      customerName: store.currentUser?.name || "Cliente",
+                      customerPhone: store.currentUser?.phone || "",
                     })
                   }
                 >
@@ -878,21 +965,28 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                     {p.id === "transfer" && (
                       <div className="mt-2 pt-2 border-t border-border space-y-1.5 text-xs">
                         <span className="font-bold text-primary block">Contas Bancárias Oficiais:</span>
-                        {ANGOLA_BANKS.map((b) => (
-                          <div key={b.id} className="flex justify-between items-center text-[11px] font-mono bg-mist p-2 rounded">
-                            <span><strong>{b.shortName}:</strong> {b.iban}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(b.iban);
-                                alert(`IBAN do ${b.shortName} copiado!`);
-                              }}
-                              className="text-action font-bold hover:underline ml-2 font-sans"
-                            >
-                              Copiar
-                            </button>
-                          </div>
-                        ))}
+                        {ANGOLA_BANKS.filter((b) => b.iban && b.iban.trim()).length > 0 ? (
+                          ANGOLA_BANKS.filter((b) => b.iban && b.iban.trim()).map((b) => (
+                            <div key={b.id} className="flex justify-between items-center text-[11px] font-mono bg-mist p-2 rounded">
+                              <span><strong>{b.shortName}:</strong> {b.iban}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(b.iban);
+                                  setPortalNotice(`IBAN do ${b.shortName} copiado!`);
+                                  setTimeout(() => setPortalNotice(null), 3000);
+                                }}
+                                className="text-action font-bold hover:underline ml-2 font-sans"
+                              >
+                                Copiar
+                              </button>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-[11px] text-muted-foreground">
+                            Contas bancárias / IBAN ainda não configurados pela administração.
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>
@@ -925,7 +1019,8 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                     {kz(store.clientWallet?.balanceAOA ?? 0)}
                   </div>
                   <p className="text-xs text-white/75 mt-1">
-                    Titular: {store.currentUser?.name} · Carteira vinculada a +244 {store.currentUser?.phone || "923111222"}
+                    Titular: {store.currentUser?.name}
+                    {store.currentUser?.phone ? ` · Carteira vinculada a +244 ${store.currentUser.phone}` : ""}
                   </p>
                 </div>
 
@@ -939,8 +1034,8 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                         title: "Recarga de Saldo na Carteira",
                         type: "order",
                         totalAOA: topUpAmount,
-                        customerName: store.currentUser?.name || "Cliente Resolve",
-                        customerPhone: store.currentUser?.phone || "923111222",
+                        customerName: store.currentUser?.name || "Cliente",
+                        customerPhone: store.currentUser?.phone || "",
                       });
                     }}
                   >
@@ -1012,19 +1107,27 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
               <h2 className="font-display text-2xl font-black text-primary">
                 Promoções e Cupões Disponíveis
               </h2>
-              <div className="grid gap-3 @3xl:grid-cols-2">
-                {store.coupons.map((cp) => (
-                  <div key={cp.code} className="rounded-[var(--radius)] border border-dashed border-action bg-action/5 p-4">
-                    <span className="font-mono text-base font-black text-action bg-action/20 px-2.5 py-1 rounded">
-                      {cp.code}
-                    </span>
-                    <p className="font-bold text-sm mt-2">{cp.description}</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Aplique este código no carrinho ou ao agendar um serviço.
-                    </p>
-                  </div>
-                ))}
-              </div>
+              {store.coupons.length > 0 ? (
+                <div className="grid gap-3 @3xl:grid-cols-2">
+                  {store.coupons.map((cp) => (
+                    <div key={cp.code} className="rounded-[var(--radius)] border border-dashed border-action bg-action/5 p-4">
+                      <span className="font-mono text-base font-black text-action bg-action/20 px-2.5 py-1 rounded">
+                        {cp.code}
+                      </span>
+                      <p className="font-bold text-sm mt-2">{cp.description}</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Aplique este código no carrinho ou ao agendar um serviço.
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <Empty
+                  icon="Tag"
+                  title="Sem promoções ativas"
+                  text="Quando a administração publicar cupões de desconto, eles aparecerão aqui."
+                />
+              )}
             </div>
           )}
 
@@ -1034,17 +1137,25 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
               <h2 className="font-display text-2xl font-black text-primary">
                 Histórico de Compras de Produtos
               </h2>
-              {userOrders.map((o) => (
-                <div key={o.id} className="rounded-[var(--radius)] border border-border bg-paper p-4">
-                  <div className="flex justify-between items-center text-sm border-b border-border pb-2">
-                    <span className="font-mono font-bold text-primary">{o.id}</span>
-                    <span className="font-bold text-ok">{kz(o.totalAOA)}</span>
+              {userOrders.length > 0 ? (
+                userOrders.map((o) => (
+                  <div key={o.id} className="rounded-[var(--radius)] border border-border bg-paper p-4">
+                    <div className="flex justify-between items-center text-sm border-b border-border pb-2">
+                      <span className="font-mono font-bold text-primary">{o.id}</span>
+                      <span className="font-bold text-ok">{kz(o.totalAOA)}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      {o.items.length} itens · {o.paymentMethod} ({o.orderStatus})
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-2">
-                    {o.items.length} itens · {o.paymentMethod} ({o.orderStatus})
-                  </p>
-                </div>
-              ))}
+                ))
+              ) : (
+                <Empty
+                  icon="Receipt"
+                  title="Sem compras registadas"
+                  text="O histórico das suas encomendas de produtos aparecerá aqui."
+                />
+              )}
             </div>
           )}
 
@@ -1054,16 +1165,24 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
               <h2 className="font-display text-2xl font-black text-primary">
                 Minhas Avaliações
               </h2>
-              {userBookings.filter((b) => b.rating).map((b) => (
-                <div key={b.id} className="rounded-[var(--radius)] border border-border bg-paper p-4">
-                  <div className="flex justify-between">
-                    <span className="font-bold text-primary">{b.service}</span>
-                    <span className="text-amber-500 font-bold">{"★".repeat(b.rating || 5)}</span>
+              {userBookings.filter((b) => b.rating).length > 0 ? (
+                userBookings.filter((b) => b.rating).map((b) => (
+                  <div key={b.id} className="rounded-[var(--radius)] border border-border bg-paper p-4">
+                    <div className="flex justify-between">
+                      <span className="font-bold text-primary">{b.service}</span>
+                      <span className="text-amber-500 font-bold">{"★".repeat(b.rating || 5)}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">{b.date} · {b.id}</p>
+                    {b.reviewComment && <p className="text-sm mt-2 italic">"{b.reviewComment}"</p>}
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">{b.date} · {b.id}</p>
-                  {b.reviewComment && <p className="text-sm mt-2 italic">"{b.reviewComment}"</p>}
-                </div>
-              ))}
+                ))
+              ) : (
+                <Empty
+                  icon="Star"
+                  title="Sem avaliações efetuadas"
+                  text="Depois de concluir um serviço, poderá deixar aqui a sua classificação."
+                />
+              )}
             </div>
           )}
 
@@ -1073,15 +1192,27 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
               <h2 className="font-display text-2xl font-black text-primary">
                 Notificações
               </h2>
-              {[
-                "O seu pedido REX-2026-000001 está 'Em curso'. O funcionário já se encontra no domicílio.",
-                "Bem-vindo à Resolve Express no Huambo! Use o cupão BEMVINDO10 no seu primeiro pedido.",
-              ].map((msg, i) => (
-                <div key={i} className="rounded-[var(--radius)] border border-border bg-paper p-3.5 text-sm flex gap-3 items-center">
-                  <Icon name="Bell" className="size-4 text-action shrink-0" />
-                  <span>{msg}</span>
-                </div>
-              ))}
+              {(() => {
+                const notifications = [
+                  ...userBookings.slice(0, 5).map((b) => `Serviço ${b.id} (${b.service}): estado atual "${b.status}".`),
+                  ...userOrders.slice(0, 5).map((o) => `Encomenda ${o.id}: estado atual "${o.orderStatus}".`),
+                ];
+                if (notifications.length === 0) {
+                  return (
+                    <Empty
+                      icon="Bell"
+                      title="Sem notificações"
+                      text="As atualizações dos seus pedidos e encomendas aparecerão aqui."
+                    />
+                  );
+                }
+                return notifications.map((msg, i) => (
+                  <div key={i} className="rounded-[var(--radius)] border border-border bg-paper p-3.5 text-sm flex gap-3 items-center">
+                    <Icon name="Bell" className="size-4 text-action shrink-0" />
+                    <span>{msg}</span>
+                  </div>
+                ));
+              })()}
             </div>
           )}
 
@@ -1116,17 +1247,38 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
               </h2>
               <div className="rounded-[var(--radius)] border border-border bg-paper p-5 space-y-3">
                 <Field label="Nome Completo">
-                  <input defaultValue={store.currentUser?.name} className={inputCls} />
+                  <input value={profileName} onChange={(e) => setProfileName(e.target.value)} className={inputCls} />
                 </Field>
                 <Field label="Telefone">
-                  <input defaultValue={store.currentUser?.phone} className={inputCls} />
+                  <input value={profilePhone} onChange={(e) => setProfilePhone(e.target.value)} className={inputCls} />
                 </Field>
                 <Field label="Email">
-                  <input defaultValue={store.currentUser?.email} className={inputCls} />
+                  <input value={profileEmail} onChange={(e) => setProfileEmail(e.target.value)} className={inputCls} />
                 </Field>
-                <Btn kind="ink" className="mt-2 min-h-10 text-xs" onClick={() => alert("Perfil atualizado!")}>
-                  Guardar Dados
-                </Btn>
+                <div className="flex items-center gap-3 pt-1">
+                  <Btn
+                    kind="ink"
+                    className="min-h-10 text-xs"
+                    onClick={() => {
+                      if (!store.currentUser) return;
+                      setStore((st) => ({
+                        currentUser: st.currentUser
+                          ? {
+                              ...st.currentUser,
+                              name: profileName.trim() || st.currentUser.name,
+                              phone: profilePhone.trim(),
+                              email: profileEmail.trim() || st.currentUser.email,
+                            }
+                          : null,
+                      }));
+                      setPortalNotice("Dados do perfil guardados com sucesso.");
+                      setTimeout(() => setPortalNotice(null), 3500);
+                    }}
+                  >
+                    Guardar Dados
+                  </Btn>
+                  {portalNotice && <span className="text-xs font-bold text-ok">{portalNotice}</span>}
+                </div>
               </div>
             </div>
           )}

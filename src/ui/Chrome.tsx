@@ -785,24 +785,37 @@ export function Footer() {
                 {v}
               </L>
             ))}
-          <span>
-            {t("nav_support")}{" "}
-            <a href={`tel:${support.phone.replace(/[^\d+]/g, "")}`} className="text-white hover:underline">
-              {support.phone}
-            </a>
-          </span>
-          <span>
-            WhatsApp: +{support.whatsapp}
-          </span>
-          <span>
-            {t("nav_email_label")}{" "}
-            <a href={`mailto:${support.email}`} className="text-white hover:underline">
-              {support.email}
-            </a>
-          </span>
-          <span>
-            {t("nav_hours")} {support.days} · {support.hours}
-          </span>
+          {support.phone && (
+            <span>
+              {t("nav_support")}{" "}
+              <a href={`tel:${support.phone.replace(/[^\d+]/g, "")}`} className="text-white hover:underline">
+                {support.phone}
+              </a>
+            </span>
+          )}
+          {support.whatsapp && (
+            <span>
+              WhatsApp: +{support.whatsapp}
+            </span>
+          )}
+          {support.email && (
+            <span>
+              {t("nav_email_label")}{" "}
+              <a href={`mailto:${support.email}`} className="text-white hover:underline">
+                {support.email}
+              </a>
+            </span>
+          )}
+          {(support.days || support.hours) && (
+            <span>
+              {t("nav_hours")} {[support.days, support.hours].filter(Boolean).join(" · ")}
+            </span>
+          )}
+          {!support.phone && !support.whatsapp && !support.email && !support.days && !support.hours && (
+            <span className="text-xs text-white/50">
+              Contacto de suporte ainda não configurado.
+            </span>
+          )}
         </div>
       </div>
       <div className="border-t border-white/10 px-4 py-6 text-center text-sm text-white/70">

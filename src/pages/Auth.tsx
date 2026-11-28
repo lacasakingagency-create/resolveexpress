@@ -1,12 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon, go, Btn, Field, inputCls } from "../ui/kit";
-import {
-  useStore,
-  type UserRole,
-  DEMO_CLIENT_USER,
-  DEMO_OPERATIONS_USER,
-  DEMO_SUPPORT_USER,
-} from "../lib/store";
+import { useStore } from "../lib/store";
 import { LOCATIONS, ANGOLA_PROVINCES } from "../lib/data";
 import { useAuth, getDashboardRouteForRole } from "../lib/AuthContext";
 import type { SupabaseProfileDiagnostics } from "../lib/supabase";
@@ -216,35 +210,10 @@ export function Auth({
         }
       }
 
-      const newUser = {
-        id: `usr-${Date.now()}`,
-        name: clientReg.name.trim(),
-        email: clientReg.email.trim(),
-        phone: clientReg.phone.trim(),
-        role: "CUSTOMER" as UserRole,
-        province: clientReg.province,
-        municipio: clientReg.municipio,
-        bairro: clientReg.bairro.trim(),
-        address: clientReg.address.trim(),
-        reference: clientReg.reference.trim(),
-        active: true,
-      };
-
-      setStore((st) => ({
-        currentUser: st.currentUser || newUser,
-        clientAddresses: [
-          {
-            id: `addr-${Date.now()}`,
-            label: "Residência Principal",
-            bairro: clientReg.bairro.trim(),
-            address: clientReg.address.trim(),
-            isDefault: true,
-          },
-          ...st.clientAddresses,
-        ],
-      }));
+      setClientRegErrors({
+        email: "Supabase não configurado. Configure o Supabase para registar novas contas com persistência real.",
+      });
       setRegLoading(false);
-      go("/portal-cliente");
     }
   };
 
@@ -326,311 +295,10 @@ export function Auth({
       }
     }
 
-    setTimeout(() => {
-      // 1. Verificação de Administrador
-      if (
-        ident.includes("admin") ||
-        ident === "admin@resolveexpress.ao" ||
-        pass === "2026" ||
-        pass === "admin123"
-      ) {
-        setStore(() => ({
-          currentUser: {
-            id: "admin-rex-01",
-            name: "Direção Executiva Resolve",
-            email: "admin@resolveexpress.ao",
-            phone: "923111222",
-            role: "ADMIN",
-            province: "Huambo",
-            municipio: "Huambo",
-            active: true,
-          },
-        }));
-        setLoginLoading(false);
-        go("/admin");
-        return;
-      }
-
-      // 2. Verificação de Operação e Produção (ex: operacao@resolveexpress.ao, operacao, producao, 925444333)
-      if (
-        ident.includes("operacao") ||
-        ident.includes("producao") ||
-        ident === "925444333" ||
-        ident === "operacao@resolveexpress.ao"
-      ) {
-        setStore(() => ({
-          currentUser: DEMO_OPERATIONS_USER,
-        }));
-        setLoginLoading(false);
-        go("/operacao");
-        return;
-      }
-
-      // 3. Verificação de Apoio ao Cliente (ex: apoio@resolveexpress.ao, apoio, suporte, 923999888)
-      if (
-        ident.includes("apoio") ||
-        ident.includes("suporte") ||
-        ident === "923999888" ||
-        ident === "apoio@resolveexpress.ao"
-      ) {
-        setStore(() => ({
-          currentUser: DEMO_SUPPORT_USER,
-        }));
-        setLoginLoading(false);
-        go("/apoio");
-        return;
-      }
-
-      // 4. Verificação de Vendedor da Praça
-      if (ident.includes("vendedor") || ident.includes("loja") || ident.includes("tecnohuambo") || ident.includes("sel-")) {
-        const s = store.sellers[0];
-        setStore(() => ({
-          currentUser: {
-            id: s ? `usr-${s.id}` : "usr-seller-demo",
-            name: s ? s.storeName : "TecnoHuambo Store",
-            email: s ? s.email : "contacto@tecnohuambo.ao",
-            phone: s ? s.phone : "923999001",
-            role: "SELLER",
-            province: "Huambo",
-            municipio: "Huambo",
-            isSeller: true,
-            sellerId: s ? s.id : "SEL-01",
-            active: true,
-          },
-        }));
-        setLoginLoading(false);
-        go("/praca/painel-vendedor");
-        return;
-      }
-
-      // 5. Verificação de Afiliado
-      if (ident.includes("afiliado") || ident.includes("promotor") || ident.includes("afil-")) {
-        const a = store.affiliates[0];
-        setStore(() => ({
-          currentUser: {
-            id: a ? `usr-${a.id}` : "usr-affil-demo",
-            name: a ? a.name : "Mateus Kapango",
-            email: a ? a.email : "mateus.kapango@afiliado.ao",
-            phone: a ? a.phone : "928333222",
-            role: "AFFILIATE",
-            province: "Huambo",
-            municipio: "Huambo",
-            isAffiliate: true,
-            affiliateCode: a ? a.code : "MATEUS26",
-            active: true,
-          },
-        }));
-        setLoginLoading(false);
-        go("/praca/painel-afiliado");
-        return;
-      }
-
-      // 6. Verificação de Funcionário (ex: REX-EMP-014, carlos.m@..., 923456789)
-      const emp = store.employees.find(
-        (em) =>
-          em.professionalId.toLowerCase() === ident ||
-          em.email.toLowerCase() === ident ||
-          em.phone.replace(/\D/g, "") === ident.replace(/\D/g, "")
-      );
-
-      if (ident.startsWith("rex-") || ident.startsWith("emp-") || emp || ident.includes("carlos.m")) {
-        setStore(() => ({
-          currentUser: {
-            id: emp?.id || "emp-carlos-14",
-            name: emp?.name || "Carlos Mendes",
-            email: emp?.email || "carlos.m@resolveexpress.ao",
-            phone: emp?.phone || "923456789",
-            role: "EMPLOYEE",
-            province: "Huambo",
-            municipio: "Huambo",
-            active: true,
-          },
-        }));
-        setLoginLoading(false);
-        go("/portal-funcionario");
-        return;
-      }
-
-      // 7. Verificação de Empresa Parceira (ex: contacto@saboresplanalto.ao, NIF 5401928392)
-      const partner = store.registeredPartners.find(
-        (p) =>
-          p.email.toLowerCase() === ident ||
-          p.nif.toLowerCase() === ident ||
-          p.phone.replace(/\D/g, "") === ident.replace(/\D/g, "")
-      );
-
-      if (partner || ident.includes("sabores") || ident.includes("comercial@aguashuambo") || ident === "5401928392") {
-        setStore(() => ({
-          currentUser: {
-            id: partner?.id || "partner-comp-2",
-            name: partner?.socialReason || "Sabores do Planalto Lda",
-            email: partner?.email || "contacto@saboresplanalto.ao",
-            phone: partner?.phone || "924555999",
-            role: "BUSINESS_PARTNER",
-            province: "Huambo",
-            municipio: "Huambo",
-            companyName: partner?.commercialName || "Churrasqueira Central do Planalto",
-            nif: partner?.nif || "5401928392",
-            active: true,
-          },
-        }));
-        setLoginLoading(false);
-        go("/portal-empresa");
-        return;
-      }
-
-      // 8. Verificação de Profissional Independente (ex: 924888999, joao.b@..., pro-...)
-      if (
-        ident.includes("924888") ||
-        ident.includes("joao.b") ||
-        ident.includes("pro-") ||
-        ident.includes("eletricista")
-      ) {
-        setStore(() => ({
-          currentUser: {
-            id: "pro-joao-01",
-            name: "João Baptista",
-            email: "joao.baptista@parceiro.ao",
-            phone: "924888999",
-            role: "PROFESSIONAL",
-            province: "Huambo",
-            municipio: "Huambo",
-            bairro: "São Pedro",
-            active: true,
-          },
-        }));
-        setLoginLoading(false);
-        go("/portal-parceiro");
-        return;
-      }
-
-      // 9. Verificação de Cliente Padrão / Existente
-      setStore(() => ({
-        currentUser: {
-          id: DEMO_CLIENT_USER.id,
-          name: DEMO_CLIENT_USER.name,
-          email: ident.includes("@") ? ident : DEMO_CLIENT_USER.email,
-          phone: ident.replace(/\D/g, "") || DEMO_CLIENT_USER.phone,
-          role: "CUSTOMER",
-          province: DEMO_CLIENT_USER.province,
-          municipio: DEMO_CLIENT_USER.municipio,
-          bairro: DEMO_CLIENT_USER.bairro,
-          address: DEMO_CLIENT_USER.address,
-          reference: DEMO_CLIENT_USER.reference,
-          active: true,
-        },
-      }));
-      setLoginLoading(false);
-      go("/portal-cliente");
-    }, 250);
-  };
-
-  const quickLoginAs = (role: UserRole) => {
-    if (isConfigured || hasPartialOrInvalidSupabaseConfig) {
-      setLoginError(
-        configDiagnostics.error ||
-          "O acesso rápido de demonstração está desativado porque o Supabase Auth está ativo."
-      );
-      return;
-    }
-    if (role === "SUPER_ADMIN" || role === "ADMIN") {
-      setStore(() => ({
-        currentUser: {
-          id: "adm-director-01",
-          name: "Dr. Manuel Viana (Direção)",
-          email: "admin@resolveexpress.ao",
-          phone: "923111222",
-          role: "SUPER_ADMIN",
-          province: "Huambo",
-          municipio: "Huambo",
-          active: true,
-        },
-      }));
-      go("/admin");
-    } else if (role === "OPERATIONS") {
-      setStore(() => ({ currentUser: DEMO_OPERATIONS_USER }));
-      go("/operacao");
-    } else if (role === "CUSTOMER_SUPPORT") {
-      setStore(() => ({ currentUser: DEMO_SUPPORT_USER }));
-      go("/apoio");
-    } else if (role === "EMPLOYEE") {
-      setStore(() => ({
-        currentUser: {
-          id: "emp-carlos-01",
-          name: "Carlos Morais (Técnico / Estafeta)",
-          email: "carlos.m@resolveexpress.ao",
-          phone: "923456789",
-          role: "EMPLOYEE",
-          province: "Huambo",
-          municipio: "Huambo",
-          active: true,
-        },
-      }));
-      go("/portal-funcionario");
-    } else if (role === "PARTNER" || role === "BUSINESS_PARTNER") {
-      setStore(() => ({
-        currentUser: {
-          id: "empresa-churrasqueira-01",
-          name: "Churrasqueira Central do Planalto",
-          email: "churrasqueira@huambo.ao",
-          phone: "923555666",
-          role: "BUSINESS_PARTNER",
-          province: "Huambo",
-          municipio: "Huambo",
-          companyName: "Churrasqueira Central do Planalto",
-          nif: "5401928392",
-          active: true,
-        },
-      }));
-      go("/portal-empresa");
-    } else if (role === "PROFESSIONAL") {
-      setStore(() => ({
-        currentUser: {
-          id: "pro-joao-01",
-          name: "João Baptista (Eletricista / Canalizador)",
-          email: "joao.baptista@parceiro.ao",
-          phone: "924888999",
-          role: "PROFESSIONAL",
-          province: "Huambo",
-          municipio: "Huambo",
-          bairro: "São Pedro",
-          active: true,
-        },
-      }));
-      go("/portal-parceiro");
-    } else if (role === "SELLER") {
-      setStore(() => ({
-        currentUser: {
-          id: "seller-tech-01",
-          name: "TechHuambo Store (Vendedor da Praça)",
-          email: "loja@techhuambo.ao",
-          phone: "923777888",
-          role: "SELLER",
-          province: "Huambo",
-          municipio: "Huambo",
-          companyName: "TechHuambo Eletrónicos",
-          active: true,
-        },
-      }));
-      go("/praca/painel-vendedor");
-    } else if (role === "AFFILIATE") {
-      setStore(() => ({
-        currentUser: {
-          id: "aff-paulo-01",
-          name: "Paulo Silva (Afiliado Oficial)",
-          email: "paulo.afiliado@resolveexpress.ao",
-          phone: "923666777",
-          role: "AFFILIATE",
-          province: "Huambo",
-          municipio: "Huambo",
-          active: true,
-        },
-      }));
-      go("/praca/painel-afiliado");
-    } else {
-      setStore(() => ({ currentUser: DEMO_CLIENT_USER }));
-      go("/portal-cliente");
-    }
+    setLoginError(
+      "Autenticação indisponível: configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para iniciar sessão."
+    );
+    setLoginLoading(false);
   };
 
   return (
@@ -808,7 +476,7 @@ export function Auth({
               <Field label="Nome Completo *" error={clientRegErrors.name}>
                 <input
                   type="text"
-                  placeholder="Ex: Manuel da Silva Kaputo"
+                  placeholder="Nome completo"
                   value={clientReg.name}
                   onChange={(e) => setClientReg({ ...clientReg, name: e.target.value })}
                   className={inputCls}
@@ -816,14 +484,14 @@ export function Auth({
                 />
               </Field>
 
-              <Field label="Telefone / WhatsApp *" error={clientRegErrors.phone} hint="Ex: 923 111 222 (9 dígitos)">
+              <Field label="Telefone / WhatsApp *" error={clientRegErrors.phone} hint="9 dígitos (ex: 9XX XXX XXX)">
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">
                     +244
                   </span>
                   <input
                     type="tel"
-                    placeholder="923 000 000"
+                    placeholder="9XX XXX XXX"
                     value={clientReg.phone}
                     onChange={(e) => setClientReg({ ...clientReg, phone: e.target.value })}
                     className={inputCls + " pl-14"}
@@ -1013,12 +681,12 @@ export function Auth({
 
           <form onSubmit={(e) => handleUniversalLogin(e)} className="space-y-4">
             <Field
-              label="Identificador de Acesso *"
-              hint="Email, Telefone, ID de Colaborador (ex: REX-EMP-014) ou NIF da Empresa"
+              label="Email de Acesso *"
+              hint="Utilize o email registado na sua conta"
             >
               <input
-                type="text"
-                placeholder="Ex: 923 111 222, carlos.m@..., REX-EMP-014 ou NIF"
+                type="email"
+                placeholder="nome@dominio.com"
                 value={loginIdent}
                 onChange={(e) => setLoginIdent(e.target.value)}
                 className={inputCls}
@@ -1072,188 +740,15 @@ export function Auth({
               </div>
             </div>
           ) : (
-          <div className="mt-8 rounded-2xl border border-border/80 bg-mist/60 p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="mt-8 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-950 flex items-start gap-2.5">
+              <Icon name="AlertTriangle" className="size-4 shrink-0 text-amber-600 mt-0.5" />
               <div>
-                <p className="text-[11px] font-black uppercase tracking-wider text-action">
-                  Estrutura de Papéis & Ambientes (Modo Preview Local)
+                <p className="font-bold">Supabase Não Configurado</p>
+                <p className="text-amber-900 mt-0.5">
+                  Configure <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_ANON_KEY</code> para ativar o registo e autenticação real de utilizadores.
                 </p>
-                <h3 className="font-display text-sm sm:text-base font-black text-primary">
-                  Acesso Direto por Perfil Operacional
-                </h3>
               </div>
-              <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 text-[11px] font-bold text-muted-foreground border border-border">
-                <Icon name="Layers" className="size-3 text-action" /> 9 Ambientes
-              </span>
             </div>
-            <p className="text-xs text-muted-foreground mb-4">
-              Selecione qualquer perfil abaixo para testar localmente (disponível apenas sem Supabase configurado):
-            </p>
-
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {/* 1. Direção / Administrador */}
-              <button
-                type="button"
-                onClick={() => quickLoginAs("ADMIN")}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-paper p-3 text-left transition hover:border-primary/50 hover:shadow-sm cursor-pointer"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-white font-bold text-xs shadow-xs group-hover:scale-105 transition-transform">
-                  <Icon name="ShieldAlert" className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-display text-xs font-black text-primary truncate">Direção Executiva</p>
-                    <span className="rounded bg-primary/10 px-1 py-0.5 text-[9px] font-extrabold text-primary">ADMIN</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">Gestão global, finanças e regras</p>
-                </div>
-              </button>
-
-              {/* 2. Operação & Produção */}
-              <button
-                type="button"
-                onClick={() => quickLoginAs("OPERATIONS")}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-paper p-3 text-left transition hover:border-amber-500/50 hover:shadow-sm cursor-pointer"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-500 text-white font-bold text-xs shadow-xs group-hover:scale-105 transition-transform">
-                  <Icon name="Cog" className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-display text-xs font-black text-primary truncate">Operação & Produção</p>
-                    <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-extrabold text-amber-800">NOVO</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">Escalas, técnicos, SLA e entregas</p>
-                </div>
-              </button>
-
-              {/* 3. Apoio ao Cliente */}
-              <button
-                type="button"
-                onClick={() => quickLoginAs("CUSTOMER_SUPPORT")}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-paper p-3 text-left transition hover:border-sky-500/50 hover:shadow-sm cursor-pointer"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-500 text-white font-bold text-xs shadow-xs group-hover:scale-105 transition-transform">
-                  <Icon name="Headphones" className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-display text-xs font-black text-primary truncate">Apoio ao Cliente</p>
-                    <span className="rounded bg-sky-100 px-1 py-0.5 text-[9px] font-extrabold text-sky-800">NOVO</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">Tickets, WhatsApp e ocorrências</p>
-                </div>
-              </button>
-
-              {/* 4. Funcionário / Estafeta */}
-              <button
-                type="button"
-                onClick={() => quickLoginAs("EMPLOYEE")}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-paper p-3 text-left transition hover:border-action/50 hover:shadow-sm cursor-pointer"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-action text-white font-bold text-xs shadow-xs group-hover:scale-105 transition-transform">
-                  <Icon name="Bike" className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-display text-xs font-black text-primary truncate">Funcionário de Campo</p>
-                    <span className="rounded bg-action/10 px-1 py-0.5 text-[9px] font-extrabold text-action">CAMPO</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">Ordens, rotas e provas de serviço</p>
-                </div>
-              </button>
-
-              {/* 5. Vendedor da Praça */}
-              <button
-                type="button"
-                onClick={() => quickLoginAs("SELLER")}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-paper p-3 text-left transition hover:border-emerald-500/50 hover:shadow-sm cursor-pointer"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-600 text-white font-bold text-xs shadow-xs group-hover:scale-105 transition-transform">
-                  <Icon name="Store" className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-display text-xs font-black text-primary truncate">Vendedor da Praça</p>
-                    <span className="rounded bg-emerald-100 px-1 py-0.5 text-[9px] font-extrabold text-emerald-800">PRAÇA</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">Catálogo, stock e comissões</p>
-                </div>
-              </button>
-
-              {/* 6. Afiliado Oficial */}
-              <button
-                type="button"
-                onClick={() => quickLoginAs("AFFILIATE")}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-paper p-3 text-left transition hover:border-purple-500/50 hover:shadow-sm cursor-pointer"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-purple-600 text-white font-bold text-xs shadow-xs group-hover:scale-105 transition-transform">
-                  <Icon name="Share2" className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-display text-xs font-black text-primary truncate">Afiliado Oficial</p>
-                    <span className="rounded bg-purple-100 px-1 py-0.5 text-[9px] font-extrabold text-purple-800">AFILIADO</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">Divulgação, links e saldo</p>
-                </div>
-              </button>
-
-              {/* 7. Empresa Parceira */}
-              <button
-                type="button"
-                onClick={() => quickLoginAs("PARTNER")}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-paper p-3 text-left transition hover:border-slate-500/50 hover:shadow-sm cursor-pointer"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-700 text-white font-bold text-xs shadow-xs group-hover:scale-105 transition-transform">
-                  <Icon name="Building2" className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-display text-xs font-black text-primary truncate">Empresa Parceira</p>
-                    <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-extrabold text-slate-800">B2B</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">Faturação e histórico comercial</p>
-                </div>
-              </button>
-
-              {/* 8. Profissional Independente */}
-              <button
-                type="button"
-                onClick={() => quickLoginAs("PROFESSIONAL")}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-paper p-3 text-left transition hover:border-teal-500/50 hover:shadow-sm cursor-pointer"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-teal-600 text-white font-bold text-xs shadow-xs group-hover:scale-105 transition-transform">
-                  <Icon name="Wrench" className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-display text-xs font-black text-primary truncate">Profissional Local</p>
-                    <span className="rounded bg-teal-100 px-1 py-0.5 text-[9px] font-extrabold text-teal-800">TÉCNICO</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">Eletricistas, pedreiros e obras</p>
-                </div>
-              </button>
-
-              {/* 9. Cliente / Consumidor */}
-              <button
-                type="button"
-                onClick={() => quickLoginAs("CUSTOMER")}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-paper p-3 text-left transition hover:border-action/50 hover:shadow-sm cursor-pointer"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-action/20 text-action font-bold text-xs shadow-xs group-hover:scale-105 transition-transform">
-                  <Icon name="User" className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-display text-xs font-black text-primary truncate">Portal do Cliente</p>
-                    <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-extrabold text-action">CLIENTE</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">Pedidos, compras e histórico</p>
-                </div>
-              </button>
-            </div>
-          </div>
           )}
 
           {/* Links de Rodapé */}

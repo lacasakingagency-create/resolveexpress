@@ -40,8 +40,8 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
 
   const [deliveryProvince, setDeliveryProvince] = useState(store.currentUser?.province || "Huambo");
   const [deliveryMunicipio, setDeliveryMunicipio] = useState(store.currentUser?.municipio || "Huambo");
-  const [deliveryBairro, setDeliveryBairro] = useState(store.currentUser?.bairro || "Cidade Alta");
-  const [deliveryRua, setDeliveryRua] = useState(store.currentUser?.address || "Rua do Comércio nº 45");
+  const [deliveryBairro, setDeliveryBairro] = useState(store.currentUser?.bairro || "");
+  const [deliveryRua, setDeliveryRua] = useState(store.currentUser?.address || "");
   const [completedOrder, setCompletedOrder] = useState<any | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
 
@@ -278,7 +278,7 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
       id: pendingOrderData.id,
       userId: store.currentUser?.id,
       customerName: store.currentUser?.name || "Cliente Resolve",
-      customerPhone: store.currentUser?.phone || "923111222",
+      customerPhone: store.currentUser?.phone || "",
       items: [...store.cart],
       subtotalAOA,
       deliveryFeeAOA,
@@ -537,20 +537,24 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
             >
               {/* Photo container */}
               <div
-                className={`relative h-44 w-full overflow-hidden ${
+                className={`relative h-44 w-full overflow-hidden flex items-center justify-center ${
                   p.imageFit === "contain"
-                    ? "bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 flex items-center justify-center p-2"
+                    ? "bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 p-2"
                     : "bg-mist"
                 }`}
               >
-                <img
-                  src={p.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                  alt={p.name}
-                  className={`w-full h-full transition duration-300 group-hover:scale-105 ${
-                    p.imageFit === "contain" ? "object-contain" : "object-cover object-center"
-                  }`}
-                  loading="lazy"
-                />
+                {p.image?.trim() ? (
+                  <img
+                    src={p.image.trim()}
+                    alt={p.name}
+                    className={`w-full h-full transition duration-300 group-hover:scale-105 ${
+                      p.imageFit === "contain" ? "object-contain" : "object-cover object-center"
+                    }`}
+                    loading="lazy"
+                  />
+                ) : (
+                  <Icon name="Package" className="size-10 text-muted-foreground/35" />
+                )}
                 {hasPromo && (
                   <span className="absolute top-2.5 left-2.5 rounded-full bg-destructive text-white px-2.5 py-0.5 text-[11px] font-bold shadow-xs">
                     {t("section_market_promo")}
@@ -771,21 +775,25 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
             <div className="grid gap-6 py-4 sm:grid-cols-2">
               {/* Product Photo */}
               <div
-                className={`relative aspect-square overflow-hidden rounded-[var(--radius)] border border-border ${
+                className={`relative aspect-square overflow-hidden rounded-[var(--radius)] border border-border flex items-center justify-center ${
                   selectedProductModal.imageFit === "contain"
-                    ? "bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 flex items-center justify-center p-3"
+                    ? "bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 p-3"
                     : "bg-mist"
                 }`}
               >
-                <img
-                  src={selectedProductModal.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                  alt={selectedProductModal.name}
-                  className={`size-full ${
-                    selectedProductModal.imageFit === "contain"
-                      ? "object-contain"
-                      : "object-cover object-center"
-                  }`}
-                />
+                {selectedProductModal.image?.trim() ? (
+                  <img
+                    src={selectedProductModal.image.trim()}
+                    alt={selectedProductModal.name}
+                    className={`size-full ${
+                      selectedProductModal.imageFit === "contain"
+                        ? "object-contain"
+                        : "object-cover object-center"
+                    }`}
+                  />
+                ) : (
+                  <Icon name="Package" className="size-12 text-muted-foreground/35" />
+                )}
                 {selectedProductModal.promotionalPriceAOA &&
                   selectedProductModal.promotionalPriceAOA < selectedProductModal.priceAOA && (
                     <span className="absolute top-3 left-3 rounded-full bg-destructive text-white px-3 py-1 text-xs font-bold shadow-md">
@@ -913,11 +921,17 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
                     className="group flex flex-col justify-between rounded-[var(--radius)] border border-border bg-paper p-3 text-left transition hover:border-action/40 hover:shadow-xs cursor-pointer"
                   >
                     <div className="flex gap-2.5 items-center">
-                      <img
-                        src={sugg.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                        alt={sugg.name}
-                        className="size-12 rounded object-cover border border-border shrink-0"
-                      />
+                      {sugg.image?.trim() ? (
+                        <img
+                          src={sugg.image.trim()}
+                          alt={sugg.name}
+                          className="size-12 rounded object-cover border border-border shrink-0"
+                        />
+                      ) : (
+                        <span className="grid size-12 place-items-center rounded border border-border bg-mist shrink-0">
+                          <Icon name="Package" className="size-5 text-muted-foreground/50" />
+                        </span>
+                      )}
                       <div className="min-w-0 flex-1">
                         <span className="text-[10px] text-action font-bold uppercase truncate block">
                           {sugg.category}
@@ -977,11 +991,17 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
                       key={product.id}
                       className="flex gap-3 rounded-[var(--radius)] border border-border p-3"
                     >
-                      <img
-                        src={product.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                        alt={product.name}
-                        className="size-16 rounded object-cover"
-                      />
+                      {product.image?.trim() ? (
+                        <img
+                          src={product.image.trim()}
+                          alt={product.name}
+                          className="size-16 rounded object-cover shrink-0"
+                        />
+                      ) : (
+                        <span className="grid size-16 place-items-center rounded border border-border bg-mist shrink-0">
+                          <Icon name="Package" className="size-6 text-muted-foreground/50" />
+                        </span>
+                      )}
                       <div className="flex-1 min-w-0">
                         <h4 className="font-bold text-sm text-primary truncate">
                           {product.name}
@@ -1029,7 +1049,7 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
                     <input
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value)}
-                      placeholder="Cupão (ex: BEMVINDO10)"
+                      placeholder="Código do cupão"
                       className={inputCls + " min-h-9 text-xs flex-1"}
                     />
                     <Btn
@@ -1199,7 +1219,7 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
         itemId={pendingOrderData?.id || nextOrderId(store.orderSeq + 1)}
         totalAOA={finalTotalAOA}
         customerName={store.currentUser?.name || "Cliente Resolve"}
-        customerPhone={store.currentUser?.phone || "923111222"}
+        customerPhone={store.currentUser?.phone || ""}
         deliveryAddress={pendingOrderData?.address}
         onPaymentSuccess={handlePaymentSuccess}
       />

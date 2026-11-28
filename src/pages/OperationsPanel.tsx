@@ -147,6 +147,15 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
       (l) => l.verifiedBadge || l.status === "PUBLICADO"
     ).length;
 
+    const totalDone = completedBookings + store.productOrders.filter((o) => o.orderStatus === "Entregue").length;
+    const delayOccs = (store.operationalOccurrences || []).filter(
+      (o) => o.type === "ATRASO_ENTREGA"
+    ).length;
+    const punctualityRate =
+      totalDone > 0
+        ? `${Math.max(0, Math.round(((totalDone - delayOccs) / totalDone) * 1000) / 10)}%`
+        : "—";
+
     return {
       pendingBookings,
       inProgressBookings,
@@ -157,7 +166,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
       importPending,
       intermediaryInspections,
       activeDrivers: availableStaffOptions.internal.length || 0,
-      punctualityRate: "98.2%",
+      punctualityRate,
     };
   }, [
     store.bookings,
@@ -662,25 +671,55 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {[
-                    { zone: "Zona 1 · Cidade Alta & Centro", status: "Fluido", couriers: "3 estafetas", delay: "0 min" },
-                    { zone: "Zona 2 · São Pedro & Santo António", status: "Moderado", couriers: "2 estafetas", delay: "+5 min" },
-                    { zone: "Zona 3 · Kapango & Benfica", status: "Fluido", couriers: "2 estafetas", delay: "0 min" },
-                    { zone: "Zona 4 · Ferrovia, Av. Norton & Canata", status: "Atenção (Obras)", couriers: "1 estafeta", delay: "+15 min" },
-                  ].map((z, idx) => (
-                    <div key={idx} className="rounded-xl border border-slate-100 dark:border-slate-800 p-3.5 bg-slate-50/60 dark:bg-slate-800/40">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs text-primary dark:text-white">{z.zone}</span>
-                        <span className={`text-[10px] font-black px-2 py-0.5 rounded ${
-                          z.status.includes("Atenção") ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"
-                        }`}>{z.status}</span>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-                        <span>Capacidade: {z.couriers}</span>
-                        <span className="font-semibold text-slate-700 dark:text-slate-300">Atraso médio: {z.delay}</span>
-                      </div>
+                  <div className="rounded-xl border border-slate-100 dark:border-slate-800 p-3.5 bg-slate-50/60 dark:bg-slate-800/40">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-primary dark:text-white">Equipa Própria Ativa</span>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                        {availableStaffOptions.internal.length} colaboradores
+                      </span>
                     </div>
-                  ))}
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Profissionais internos disponíveis para alocação de serviços.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-100 dark:border-slate-800 p-3.5 bg-slate-50/60 dark:bg-slate-800/40">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-primary dark:text-white">Parceiros & Empresas Aprovadas</span>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded bg-blue-100 text-blue-800">
+                        {availableStaffOptions.approvedApps.length + availableStaffOptions.approvedPartners.length} ativos
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Prestadores independentes e empresas parceiras credenciadas.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-100 dark:border-slate-800 p-3.5 bg-slate-50/60 dark:bg-slate-800/40">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-primary dark:text-white">Serviços Concluídos</span>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                        {metrics.completedBookings}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Agendamentos finalizados com sucesso na plataforma.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-100 dark:border-slate-800 p-3.5 bg-slate-50/60 dark:bg-slate-800/40">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-primary dark:text-white">Ocorrências Abertas</span>
+                      <span className={`text-[10px] font-black px-2 py-0.5 rounded ${
+                        metrics.openOccurrences > 0 ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"
+                      }`}>
+                        {metrics.openOccurrences}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Incidentes operacionais registados para acompanhamento.
+                    </p>
+                  </div>
                 </div>
 
                 {/* Avisos Técnicos de Campo */}
@@ -1018,11 +1057,19 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {store.sellers.map((s) => (
+                {store.sellers.map((s) => {
+                  const sellerOrderCount = store.productOrders.filter(
+                    (o) => o.sellerIds?.includes(s.id) || o.sellerNames?.includes(s.storeName)
+                  ).length;
+                  return (
                   <div key={s.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/50 dark:bg-slate-800/40 space-y-3">
                     <div className="flex items-center gap-3">
-                      <div className="size-10 rounded-lg overflow-hidden bg-white border shrink-0">
-                        <img src={s.logo?.trim() || "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=120"} alt="" className="size-full object-cover" />
+                      <div className="size-10 rounded-lg overflow-hidden bg-white border shrink-0 grid place-items-center text-slate-400">
+                        {s.logo?.trim() ? (
+                          <img src={s.logo.trim()} alt="" className="size-full object-cover" />
+                        ) : (
+                          <Icon name="Store" className="size-5" />
+                        )}
                       </div>
                       <div className="min-w-0 flex-1">
                         <h4 className="font-bold text-sm text-primary dark:text-white truncate">{s.storeName}</h4>
@@ -1031,8 +1078,8 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                     </div>
 
                     <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-200/60 dark:border-slate-700">
-                      <span className="text-slate-500">Expedição Média:</span>
-                      <span className="font-bold text-emerald-600">~2h40 (Dentro do SLA)</span>
+                      <span className="text-slate-500">Encomendas Registadas:</span>
+                      <span className="font-bold text-primary dark:text-white">{sellerOrderCount} pedidos</span>
                     </div>
 
                     <a
@@ -1047,7 +1094,8 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                       Contactar Responsável Loja
                     </a>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1154,11 +1202,17 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                 {store.intermediaryListings.map((item) => (
                   <div key={item.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/50 dark:bg-slate-800/40 flex gap-3.5 items-start">
-                    <img
-                      src={item.images?.[0]?.trim() || "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80"}
-                      alt=""
-                      className="size-20 rounded-xl object-cover border shrink-0"
-                    />
+                    {item.images?.[0]?.trim() ? (
+                      <img
+                        src={item.images[0].trim()}
+                        alt=""
+                        className="size-20 rounded-xl object-cover border shrink-0"
+                      />
+                    ) : (
+                      <div className="size-20 rounded-xl bg-slate-200 dark:bg-slate-700 grid place-items-center text-slate-400 border shrink-0">
+                        <Icon name="Briefcase" className="size-7" />
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-[10px] font-bold text-slate-500">{item.id}</span>
@@ -1377,7 +1431,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                 <Field label="ID Relacionado (Opcional)">
                   <input
                     type="text"
-                    placeholder="Ex: REX-2026-000001"
+                    placeholder="Código do pedido ou serviço"
                     value={newOccurrence.relatedId}
                     onChange={(e) => setNewOccurrence({ ...newOccurrence, relatedId: e.target.value })}
                     className={inputCls}
@@ -1388,7 +1442,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
               <Field label="Título Resumido *">
                 <input
                   type="text"
-                  placeholder="Ex: Mota avariada na Av. Norton de Matos"
+                  placeholder="Ex: Atraso ou avaria operacional"
                   value={newOccurrence.title}
                   onChange={(e) => setNewOccurrence({ ...newOccurrence, title: e.target.value })}
                   className={inputCls}
@@ -1399,7 +1453,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
               <Field label="Técnico ou Estafeta no Terreno">
                 <input
                   type="text"
-                  placeholder="Ex: Manuel Bento / Carlos Mendes"
+                  placeholder="Nome do técnico ou estafeta"
                   value={newOccurrence.driverOrTechName}
                   onChange={(e) => setNewOccurrence({ ...newOccurrence, driverOrTechName: e.target.value })}
                   className={inputCls}

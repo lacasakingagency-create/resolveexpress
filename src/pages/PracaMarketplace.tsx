@@ -807,14 +807,18 @@ export function PracaMarketplace({
                   <div>
                     {/* Imagem do Produto com Badges */}
                     <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800 mb-3 flex items-center justify-center">
-                      <img
-                        src={prod.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                        alt={prod.name}
-                        className={`h-full w-full transition duration-300 group-hover:scale-105 ${
-                          prod.imageFit === "contain" ? "object-contain p-2" : "object-cover"
-                        }`}
-                        loading="lazy"
-                      />
+                      {prod.image?.trim() ? (
+                        <img
+                          src={prod.image.trim()}
+                          alt={prod.name}
+                          className={`h-full w-full transition duration-300 group-hover:scale-105 ${
+                            prod.imageFit === "contain" ? "object-contain p-2" : "object-cover"
+                          }`}
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Icon name="Package" className="size-10 text-slate-300 dark:text-slate-600" />
+                      )}
 
                       {/* Discount Badge */}
                       {hasDiscount && (
@@ -848,10 +852,10 @@ export function PracaMarketplace({
                       <span className="truncate font-semibold text-action uppercase tracking-wide">
                         {prod.category}
                       </span>
-                      {prod.rating && (
+                      {Number(prod.rating) > 0 && (
                         <span className="flex items-center gap-0.5 font-bold text-amber-500">
                           <Icon name="Star" className="size-3 fill-amber-500 text-amber-500" />
-                          {prod.rating.toFixed(1)}
+                          {Number(prod.rating).toFixed(1)}
                         </span>
                       )}
                     </div>
@@ -935,40 +939,58 @@ export function PracaMarketplace({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {sellers.map((seller) => (
-              <div
-                key={seller.id}
-                onClick={() => setSelectedSellerFilter(seller.id)}
-                className="flex items-center gap-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs hover:border-action/60 hover:shadow-md transition cursor-pointer"
-              >
-                <div className="size-14 rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 shrink-0">
-                  <img
-                    src={seller.logo?.trim() || "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=120"}
-                    alt={seller.storeName}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="font-display text-sm font-bold text-primary dark:text-white truncate">
-                      {seller.storeName}
-                    </h3>
-                    <Icon name="CheckCircle2" className="size-3.5 text-action shrink-0" />
+          {sellers.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center">
+              <Icon name="Store" className="mx-auto size-8 text-slate-300 mb-2" />
+              <p className="text-sm font-bold text-primary dark:text-white">
+                Ainda não existem lojas registadas na Praça
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Assim que novos comerciantes forem aprovados, as suas lojas aparecerão aqui.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {sellers.map((seller) => (
+                <div
+                  key={seller.id}
+                  onClick={() => setSelectedSellerFilter(seller.id)}
+                  className="flex items-center gap-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs hover:border-action/60 hover:shadow-md transition cursor-pointer"
+                >
+                  <div className="size-14 rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 shrink-0 grid place-items-center">
+                    {seller.logo?.trim() ? (
+                      <img
+                        src={seller.logo.trim()}
+                        alt={seller.storeName}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <Icon name="Store" className="size-6 text-slate-400" />
+                    )}
                   </div>
-                  <p className="text-xs text-muted-foreground truncate">{seller.address}</p>
-                  <div className="mt-1 flex items-center gap-3 text-[11px] font-semibold text-slate-500">
-                    <span className="flex items-center gap-0.5 text-amber-500">
-                      <Icon name="Star" className="size-3 fill-amber-500" />
-                      {seller.rating.toFixed(1)}
-                    </span>
-                    <span>{seller.totalSalesCount} vendas</span>
-                    <span className="text-action hover:underline font-bold">Ver produtos →</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="font-display text-sm font-bold text-primary dark:text-white truncate">
+                        {seller.storeName}
+                      </h3>
+                      <Icon name="CheckCircle2" className="size-3.5 text-action shrink-0" />
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate">{seller.address}</p>
+                    <div className="mt-1 flex items-center gap-3 text-[11px] font-semibold text-slate-500">
+                      {seller.rating > 0 && (
+                        <span className="flex items-center gap-0.5 text-amber-500">
+                          <Icon name="Star" className="size-3 fill-amber-500" />
+                          {seller.rating.toFixed(1)}
+                        </span>
+                      )}
+                      <span>{seller.totalSalesCount} vendas</span>
+                      <span className="text-action hover:underline font-bold">Ver produtos →</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* 6. BANNER DE AFILIADOS — GANHE DINHEIRO DIVULGANDO */}
@@ -1021,26 +1043,32 @@ export function PracaMarketplace({
               {/* Galeria de Fotos */}
               <div>
                 <div className="aspect-square w-full rounded-2xl bg-slate-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center border border-slate-200 dark:border-slate-700">
-                  <img
-                    src={activeProduct.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                    alt={activeProduct.name}
-                    className={`h-full w-full ${
-                      activeProduct.imageFit === "contain" ? "object-contain p-4" : "object-cover"
-                    }`}
-                  />
+                  {activeProduct.image?.trim() ? (
+                    <img
+                      src={activeProduct.image.trim()}
+                      alt={activeProduct.name}
+                      className={`h-full w-full ${
+                        activeProduct.imageFit === "contain" ? "object-contain p-4" : "object-cover"
+                      }`}
+                    />
+                  ) : (
+                    <Icon name="Package" className="size-14 text-slate-300 dark:text-slate-600" />
+                  )}
                 </div>
-                {activeProduct.images && activeProduct.images.length > 1 && (
+                {activeProduct.images && activeProduct.images.filter((x) => x?.trim()).length > 1 && (
                   <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
-                    {activeProduct.images.map((img, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => setActivePhotoIndex(i)}
-                        className="size-14 rounded-lg overflow-hidden border-2 border-slate-200 hover:border-action shrink-0"
-                      >
-                        <img src={img?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"} alt="" className="h-full w-full object-cover" />
-                      </button>
-                    ))}
+                    {activeProduct.images
+                      .filter((x) => x?.trim())
+                      .map((img, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => setActivePhotoIndex(i)}
+                          className="size-14 rounded-lg overflow-hidden border-2 border-slate-200 hover:border-action shrink-0"
+                        >
+                          <img src={img.trim()} alt="" className="h-full w-full object-cover" />
+                        </button>
+                      ))}
                   </div>
                 )}
               </div>
@@ -1203,13 +1231,17 @@ export function PracaMarketplace({
                       >
                         <div>
                           <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 flex items-center justify-center mb-2">
-                            <img
-                              src={rec.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                              alt={rec.name}
-                              className={`h-full w-full ${
-                                rec.imageFit === "contain" ? "object-contain p-2" : "object-cover"
-                              } transition duration-300 group-hover:scale-105`}
-                            />
+                            {rec.image?.trim() ? (
+                              <img
+                                src={rec.image.trim()}
+                                alt={rec.name}
+                                className={`h-full w-full ${
+                                  rec.imageFit === "contain" ? "object-contain p-2" : "object-cover"
+                                } transition duration-300 group-hover:scale-105`}
+                              />
+                            ) : (
+                              <Icon name="Package" className="size-8 text-slate-300" />
+                            )}
                             <span
                               className={`absolute top-1.5 left-1.5 rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
                                 isNovo ? "bg-emerald-600 text-white" : "bg-amber-600 text-white"
@@ -1273,11 +1305,17 @@ export function PracaMarketplace({
 
             {/* Informações do Produto Selecionado */}
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3.5 mb-4 flex items-center gap-3">
-              <img
-                src={affiliateModalProduct.image?.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"}
-                alt={affiliateModalProduct.name}
-                className="size-14 rounded-xl object-cover shrink-0 border"
-              />
+              {affiliateModalProduct.image?.trim() ? (
+                <img
+                  src={affiliateModalProduct.image.trim()}
+                  alt={affiliateModalProduct.name}
+                  className="size-14 rounded-xl object-cover shrink-0 border"
+                />
+              ) : (
+                <div className="size-14 rounded-xl border bg-white dark:bg-slate-900 grid place-items-center shrink-0">
+                  <Icon name="Package" className="size-6 text-slate-300" />
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-primary dark:text-white truncate">
                   {affiliateModalProduct.name}

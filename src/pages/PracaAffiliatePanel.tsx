@@ -20,24 +20,31 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
   const [store, setStore] = useStore();
   const [tab, setTab] = useState<"overview" | "generator" | "services" | "conversions" | "wallet">((initialTab as any) || "overview");
 
-  // Current logged in affiliate profile or fallback to demo
-  const currentAffiliate: AffiliateRecord = useMemo(() => {
-    if (store.currentUser) {
-      const match = store.affiliates.find(
-        (a) => a.userId === store.currentUser?.id || a.email === store.currentUser?.email
-      );
-      if (match) return match;
+  // Current logged in affiliate profile (strictly matched to authenticated user)
+  const currentAffiliate: AffiliateRecord | undefined = useMemo(() => {
+    if (!store.currentUser) return undefined;
+    const match = store.affiliates.find(
+      (a) =>
+        a.userId === store.currentUser?.id ||
+        (a.email && store.currentUser?.email && a.email.toLowerCase() === store.currentUser.email.toLowerCase()) ||
+        (store.currentUser?.affiliateCode && a.code === store.currentUser.affiliateCode)
+    );
+    if (match) return match;
+    if (store.currentUser.role === "SUPER_ADMIN" || store.currentUser.role === "ADMIN") {
+      return store.affiliates[0];
     }
-    return store.affiliates[0];
+    return undefined;
   }, [store.currentUser, store.affiliates]);
 
   // Affiliate's links
   const myLinks = useMemo(() => {
+    if (!currentAffiliate) return [];
     return store.affiliateLinks.filter((l) => l.affiliateId === currentAffiliate.id || l.affiliateCode === currentAffiliate.code);
   }, [store.affiliateLinks, currentAffiliate]);
 
   // Affiliate's conversions
   const myConversions = useMemo(() => {
+    if (!currentAffiliate) return [];
     return store.affiliateConversions.filter((c) => c.affiliateId === currentAffiliate.id || c.affiliateCode === currentAffiliate.code);
   }, [store.affiliateConversions, currentAffiliate]);
 
@@ -85,7 +92,7 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
 
   // Generated Link
   const generatedUrl = useMemo(() => {
-    if (typeof window === "undefined") return "";
+    if (typeof window === "undefined" || !currentAffiliate) return "";
     const base = window.location.origin;
     if (targetType === "PRODUCT" && selectedProduct) {
       return `${base}/#praca?prod=${selectedProduct.id}&ref=${currentAffiliate.code}`;
@@ -97,6 +104,7 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
   }, [targetType, selectedProduct, selectedService, currentAffiliate]);
 
   const handleCopyLink = () => {
+    if (!generatedUrl) return;
     navigator.clipboard?.writeText(generatedUrl);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 3000);
@@ -104,13 +112,16 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
 
   // Create & Save Link
   const handleSaveLink = () => {
+    if (!currentAffiliate) return;
+    const targetItem = targetType === "PRODUCT" ? selectedProduct : selectedService;
+    if (!targetItem) return;
     const newLink: AffiliateLinkRecord = {
       id: `link-${Date.now()}`,
       affiliateId: currentAffiliate.id,
       affiliateCode: currentAffiliate.code,
       targetType: targetType === "PRODUCT" ? "PRACA_PRODUCT" : "SERVICE",
-      targetId: targetType === "PRODUCT" ? selectedProduct.id : selectedService.id,
-      targetTitle: targetType === "PRODUCT" ? selectedProduct.name : selectedService.name,
+      targetId: targetItem.id,
+      targetTitle: targetItem.name,
       targetPriceAOA: currentPrice,
       commissionPercent: affiliateRate,
       estimatedCommissionAOA: estimatedAffiliateEarning,
@@ -129,15 +140,15 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
 
   // Payout request modal
   const [showPayoutModal, setShowPayoutModal] = useState(false);
-  const [payoutAmount, setPayoutAmount] = useState<number>(currentAffiliate.availableCommissionAOA || 10000);
+  const [payoutAmount, setPayoutAmount] = useState<number>(currentAffiliate?.availableCommissionAOA || 0);
   const [payoutBank, setPayoutBank] = useState("Banco BAI");
-  const [payoutIban, setPayoutIban] = useState(currentAffiliate.bankAccount?.iban || "AO06.0040.0000.9999.8888.1111.9");
-  const [payoutHolder, setPayoutHolder] = useState(currentAffiliate.name);
+  const [payoutIban, setPayoutIban] = useState(currentAffiliate?.bankAccount?.iban || "");
+  const [payoutHolder, setPayoutHolder] = useState(currentAffiliate?.name || "");
   const [payoutSuccess, setPayoutSuccess] = useState(false);
 
   const handleRequestPayout = (e: React.FormEvent) => {
     e.preventDefault();
-    if (payoutAmount <= 0 || payoutAmount > currentAffiliate.availableCommissionAOA) return;
+    if (!currentAffiliate || payoutAmount <= 0 || payoutAmount > currentAffiliate.availableCommissionAOA) return;
 
     const newRequest: PracaPayoutRequest = {
       id: `PAY-AFF-${Date.now().toString().slice(-6)}`,
@@ -173,6 +184,46 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
       setShowPayoutModal(false);
     }, 2000);
   };
+
+  const conversionChart = useMemo(() => {
+    if (myConversions.length === 0) return [];
+    const grouped = new Map<string, number>();
+    myConversions.slice(0, 7).forEach((c) => {
+      const label = new Date(c.createdAt).toLocaleDateString("pt-PT", { day: "2-digit", month: "short" });
+      grouped.set(label, (grouped.get(label) || 0) + (c.commissionAmountAOA || 0));
+    });
+    const entries = Array.from(grouped.entries());
+    const maxVal = Math.max(...entries.map(([, v]) => v), 1);
+    return entries.map(([dia, comissao]) => ({
+      dia,
+      comissao,
+      height: `${Math.max(15, Math.round((comissao / maxVal) * 100))}%`,
+    }));
+  }, [myConversions]);
+
+  if (!currentAffiliate) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center space-y-4">
+        <div className="mx-auto size-16 rounded-2xl bg-slate-100 grid place-items-center text-slate-400">
+          <Icon name="Award" className="size-8" />
+        </div>
+        <h1 className="font-display text-2xl font-black text-primary">
+          Conta de Afiliado Não Configurada
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Ainda não existe um perfil de afiliado associado à sua conta. Ative o seu código para gerar links e acompanhar comissões.
+        </p>
+        <div className="flex justify-center gap-3 pt-2">
+          <Btn kind="action" onClick={() => go("/praca/registo-afiliado")}>
+            Ativar Conta de Afiliado
+          </Btn>
+          <Btn kind="ghost" onClick={() => go("/praca")}>
+            Voltar à Praça
+          </Btn>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-20">
@@ -347,7 +398,12 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
                 <p className="mt-2 text-2xl font-black text-slate-800 dark:text-slate-200">
                   {currentAffiliate.totalOrdersReferred}
                 </p>
-                <p className="mt-1 text-[11px] text-slate-500">Taxa de conversão: ~4.8%</p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Taxa de conversão:{" "}
+                  {currentAffiliate.totalClicks > 0
+                    ? `${((currentAffiliate.totalOrdersReferred / currentAffiliate.totalClicks) * 100).toFixed(1)}%`
+                    : "0%"}
+                </p>
               </div>
             </div>
 
@@ -360,28 +416,26 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
                 Rastreio em tempo real com atribuição válida durante 30 dias
               </p>
 
-              <div className="h-44 w-full flex items-end gap-3 sm:gap-6 pt-4 border-b border-slate-100 dark:border-slate-800">
-                {[
-                  { dia: "10 Jan", cliques: 18, comissao: 2500, height: "30%" },
-                  { dia: "15 Jan", cliques: 34, comissao: 5200, height: "55%" },
-                  { dia: "20 Jan", cliques: 22, comissao: 3100, height: "40%" },
-                  { dia: "25 Jan", cliques: 55, comissao: 9400, height: "85%" },
-                  { dia: "01 Fev", cliques: 42, comissao: 7200, height: "65%" },
-                  { dia: "10 Fev", cliques: 68, comissao: 12500, height: "100%" },
-                  { dia: "Hoje", cliques: 28, comissao: 4500, height: "45%" },
-                ].map((item, idx) => (
-                  <div key={idx} className="flex-1 flex flex-col items-center gap-1 group">
-                    <span className="text-[10px] font-bold text-action opacity-0 group-hover:opacity-100 transition">
-                      {kz(item.comissao)}
-                    </span>
-                    <div
-                      style={{ height: item.height }}
-                      className="w-full rounded-t-xl bg-gradient-to-t from-primary to-action group-hover:brightness-110 transition-all duration-300"
-                    />
-                    <span className="text-xs font-bold text-slate-500 mt-1">{item.dia}</span>
-                  </div>
-                ))}
-              </div>
+              {conversionChart.length === 0 ? (
+                <div className="h-44 w-full grid place-items-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl text-xs text-muted-foreground">
+                  Ainda não existem comissões registadas no seu histórico.
+                </div>
+              ) : (
+                <div className="h-44 w-full flex items-end gap-3 sm:gap-6 pt-4 border-b border-slate-100 dark:border-slate-800">
+                  {conversionChart.map((item, idx) => (
+                    <div key={idx} className="flex-1 flex flex-col items-center gap-1 group">
+                      <span className="text-[10px] font-bold text-action opacity-0 group-hover:opacity-100 transition">
+                        {kz(item.comissao)}
+                      </span>
+                      <div
+                        style={{ height: item.height }}
+                        className="w-full rounded-t-xl bg-gradient-to-t from-primary to-action group-hover:brightness-110 transition-all duration-300"
+                      />
+                      <span className="text-xs font-bold text-slate-500 mt-1">{item.dia}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Tabela Resumo dos Links Ativos */}
@@ -599,8 +653,8 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
                 <div className="grid grid-cols-3 gap-2">
                   <a
                     href={`https://wa.me/?text=${encodeURIComponent(
-                      `Olá! Recomendo este excelente produto/serviço na ResolveExpress no Huambo: ${
-                        targetType === "PRODUCT" ? selectedProduct.name : selectedService.name
+                      `Olá! Recomendo na Resolve Express: ${
+                        (targetType === "PRODUCT" ? selectedProduct?.name : selectedService?.name) || "Praça Resolve Express"
                       } por apenas ${kz(currentPrice)}. Confira aqui: ${generatedUrl}`
                     )}`}
                     target="_blank"
@@ -657,8 +711,12 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
                     className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs flex flex-col justify-between"
                   >
                     <div>
-                      <div className="aspect-video w-full rounded-xl overflow-hidden mb-3 bg-slate-100">
-                        <img src={svc.image?.trim() || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"} alt={svc.name} className="h-full w-full object-cover" />
+                      <div className="aspect-video w-full rounded-xl overflow-hidden mb-3 bg-slate-100 grid place-items-center">
+                        {svc.image?.trim() ? (
+                          <img src={svc.image.trim()} alt={svc.name} className="h-full w-full object-cover" />
+                        ) : (
+                          <Icon name="Wrench" className="size-8 text-slate-300" />
+                        )}
                       </div>
                       <h3 className="font-bold text-sm text-primary dark:text-white">{svc.name}</h3>
                       <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{svc.description}</p>
@@ -883,7 +941,7 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
                     required
                     value={payoutIban}
                     onChange={(e) => setPayoutIban(e.target.value)}
-                    placeholder="AO06.0040.0000.1234.5678.9012.3"
+                    placeholder="IBAN da conta"
                     className={inputCls}
                   />
                 </div>

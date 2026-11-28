@@ -15,8 +15,8 @@ export function Importacao() {
   const [showCardModal, setShowCardModal] = useState(false);
   const [cardForm, setCardForm] = useState({
     name: store.currentUser?.name || "",
-    phone: store.currentUser?.phone || "923 111 222",
-    whatsapp: store.currentUser?.phone || "923 111 222",
+    phone: store.currentUser?.phone || "",
+    whatsapp: store.currentUser?.phone || "",
     email: store.currentUser?.email || "",
     province: store.currentUser?.province || "Huambo",
     municipio: store.currentUser?.municipio || "Huambo",
@@ -30,8 +30,8 @@ export function Importacao() {
   // Modalidade B: Solicitação de Cotação de Importação
   const [importForm, setImportForm] = useState({
     name: store.currentUser?.name || "",
-    phone: store.currentUser?.phone || "923 111 222",
-    whatsapp: store.currentUser?.phone || "923 111 222",
+    phone: store.currentUser?.phone || "",
+    whatsapp: store.currentUser?.phone || "",
     email: store.currentUser?.email || "",
     productName: "",
     productUrl: "",
@@ -313,7 +313,7 @@ export function Importacao() {
                         value={importForm.name}
                         onChange={(e) => setImportForm({ ...importForm, name: e.target.value })}
                         className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
-                        placeholder="Ex: João Baptista"
+                        placeholder="Nome completo"
                       />
                     </div>
                     <div>
@@ -326,7 +326,7 @@ export function Importacao() {
                         value={importForm.phone}
                         onChange={(e) => setImportForm({ ...importForm, phone: e.target.value })}
                         className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
-                        placeholder="923 111 222"
+                        placeholder="9XX XXX XXX"
                       />
                     </div>
                   </div>
@@ -575,7 +575,7 @@ export function Importacao() {
                           value={cardForm.phone}
                           onChange={(e) => setCardForm({ ...cardForm, phone: e.target.value })}
                           className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-sm text-slate-900"
-                          placeholder="923 111 222"
+                          placeholder="9XX XXX XXX"
                         />
                       </div>
                       <div>
@@ -586,7 +586,7 @@ export function Importacao() {
                           value={cardForm.whatsapp}
                           onChange={(e) => setCardForm({ ...cardForm, whatsapp: e.target.value })}
                           className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-sm text-slate-900"
-                          placeholder="923 111 222"
+                          placeholder="9XX XXX XXX"
                         />
                       </div>
                     </div>
@@ -803,15 +803,17 @@ export function Importacao() {
                                     Aprovar Cotação e Avançar
                                   </button>
                                 )}
-                                <a
-                                  href={waLink(supportInfo.whatsapp, `Olá! Gostaria de falar sobre a minha cotação de importação ${q.id} (${q.productName}).`) || "#"}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                                >
-                                  <Icon name="MessageSquare" className="size-3.5 text-emerald-600" />
-                                  Tirar Dúvidas WhatsApp
-                                </a>
+                                {supportInfo.whatsapp && (
+                                  <a
+                                    href={waLink(supportInfo.whatsapp, `Olá! Gostaria de falar sobre a minha cotação de importação ${q.id} (${q.productName}).`) || undefined}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                                  >
+                                    <Icon name="MessageSquare" className="size-3.5 text-emerald-600" />
+                                    Tirar Dúvidas WhatsApp
+                                  </a>
+                                )}
                               </div>
                             </div>
                           </div>

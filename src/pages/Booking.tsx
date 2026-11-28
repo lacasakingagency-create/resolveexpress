@@ -386,16 +386,22 @@ export function Booking({ id }: { id: string }) {
         </button>
 
         {/* Imagem do Serviço */}
-        <div className="relative mb-6 h-52 @3xl:h-64 w-full overflow-hidden rounded-[var(--radius)] border border-border shadow-xs">
-          <img
-            src={(svc.image?.trim() || cat.image?.trim()) || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"}
-            alt={svc.name}
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+        <div className="relative mb-6 h-52 @3xl:h-64 w-full overflow-hidden rounded-[var(--radius)] border border-border bg-gradient-to-br from-[#071B33] to-[#12365A] shadow-xs flex items-center justify-center">
+          {(svc.image?.trim() || cat.image?.trim()) ? (
+            <>
+              <img
+                src={(svc.image?.trim() || cat.image?.trim())!}
+                alt={svc.name}
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+            </>
+          ) : (
+            <Icon name={cat.icon || "Wrench"} className="size-16 text-white/25" />
+          )}
           <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between">
             <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold backdrop-blur-xs text-white">
-              {cat.name} · Huambo
+              {cat.name}
             </span>
             <span className="rounded-full bg-action px-3 py-1 text-xs font-bold text-action-ink shadow-xs">
               Serviço Verificado
@@ -823,10 +829,10 @@ export function Booking({ id }: { id: string }) {
             <span>{nextBookingId(store.seq + 1)}</span>
           </div>
           <div className="my-4 border-t-2 border-dashed border-border" />
-          {svc.image && (
+          {svc.image?.trim() && (
             <div className="mb-3 h-20 w-full overflow-hidden rounded-[var(--radius)] border border-border shadow-xs">
               <img
-                src={svc.image?.trim() || "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80"}
+                src={svc.image.trim()}
                 alt={svc.name}
                 className="h-full w-full object-cover"
               />
@@ -868,7 +874,7 @@ export function Booking({ id }: { id: string }) {
                 <input
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value)}
-                  placeholder="Cupom (ex: BEMVINDO10)"
+                  placeholder="Código do cupom"
                   className={inputCls + " min-h-8 py-1 px-2.5 text-xs flex-1"}
                 />
                 <Btn

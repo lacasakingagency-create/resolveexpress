@@ -46,7 +46,7 @@ export function ImageUploader({
   label = "Imagem",
   helperText = "Suporta upload de ficheiro (JPG, PNG, WebP, GIF, SVG até 10 MB) ou link externo da web.",
   aspectRatio = "video",
-  placeholderText = "https://images.unsplash.com/...",
+  placeholderText = "https://...",
   assetCategory = "general",
   assetTitle,
   assetDescription,

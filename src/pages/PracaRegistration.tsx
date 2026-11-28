@@ -13,20 +13,22 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
   const [activeTab, setActiveTab] = useState<"seller" | "affiliate">(mode);
   const [submitted, setSubmitted] = useState<"seller" | "affiliate" | null>(null);
 
+  const [formError, setFormError] = useState<string | null>(null);
+
   // Seller Form State
   const [sellerForm, setSellerForm] = useState({
     storeName: "",
     legalName: store.currentUser?.name || "",
     email: store.currentUser?.email || "",
-    phone: store.currentUser?.phone || "923 000 000",
-    whatsapp: store.currentUser?.phone || "923 000 000",
+    phone: store.currentUser?.phone || "",
+    whatsapp: store.currentUser?.phone || "",
     sellerType: "INDIVIDUAL" as "INDIVIDUAL" | "COMERCIANTE" | "EMPRESA",
     province: store.currentUser?.province || "Huambo",
     municipio: store.currentUser?.municipio || "Huambo",
     address: store.currentUser?.address || "",
     nifOrBi: "",
     description: "",
-    logoUrl: "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=400&auto=format&fit=crop&q=80",
+    logoUrl: "",
     termsAccepted: true,
   });
 
@@ -34,43 +36,51 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
   const [affiliateForm, setAffiliateForm] = useState({
     name: store.currentUser?.name || "",
     email: store.currentUser?.email || "",
-    phone: store.currentUser?.phone || "923 000 000",
-    whatsapp: store.currentUser?.phone || "923 000 000",
+    phone: store.currentUser?.phone || "",
+    whatsapp: store.currentUser?.phone || "",
     province: store.currentUser?.province || "Huambo",
     municipio: store.currentUser?.municipio || "Huambo",
-    desiredCode: (store.currentUser?.name?.split(" ")[0] || "PROMO").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8),
-    channel: "WhatsApp e Redes Sociais",
+    desiredCode: (store.currentUser?.name?.split(" ")[0] || "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 8),
+    channel: "",
     bankName: "BAI",
-    iban: "AO06 0040 0000 1234 5678 9012 3",
+    iban: "",
     accountHolder: store.currentUser?.name || "",
     termsAccepted: true,
   });
 
   const handleSellerSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sellerForm.storeName || !sellerForm.legalName || !sellerForm.phone) {
-      alert("Por favor preencha os campos obrigatórios da sua loja.");
+    setFormError(null);
+    if (!store.currentUser) {
+      setFormError("Inicie sessão ou crie uma conta antes de registar a sua loja na Praça.");
+      return;
+    }
+    if (!sellerForm.storeName.trim() || !sellerForm.legalName.trim() || !sellerForm.phone.trim()) {
+      setFormError("Por favor preencha os campos obrigatórios da sua loja.");
       return;
     }
 
     const sellerId = `sel-${Date.now()}`;
     const newSeller: SellerRecord = {
       id: sellerId,
-      userId: store.currentUser?.id || `usr-sel-${Date.now()}`,
-      storeName: sellerForm.storeName,
-      ownerName: sellerForm.legalName,
+      userId: store.currentUser.id,
+      storeName: sellerForm.storeName.trim(),
+      ownerName: sellerForm.legalName.trim(),
       sellerType: sellerForm.sellerType === "COMERCIANTE" ? "MERCHANT" : sellerForm.sellerType === "EMPRESA" ? "COMPANY" : "INDIVIDUAL",
-      email: sellerForm.email,
-      phone: sellerForm.phone,
-      whatsapp: sellerForm.whatsapp,
+      email: sellerForm.email.trim() || store.currentUser.email,
+      phone: sellerForm.phone.trim(),
+      whatsapp: sellerForm.whatsapp.trim() || sellerForm.phone.trim(),
       province: sellerForm.province,
       municipio: sellerForm.municipio,
-      address: sellerForm.address || `${sellerForm.municipio}, ${sellerForm.province}`,
-      nifOrBi: sellerForm.nifOrBi || "000000000LA000",
-      description: sellerForm.description || "Loja oficial na PRAÇA RESOLVEEXPRESS.",
-      logo: sellerForm.logoUrl,
+      address: sellerForm.address.trim() || `${sellerForm.municipio}, ${sellerForm.province}`,
+      nifOrBi: sellerForm.nifOrBi.trim(),
+      description: sellerForm.description.trim(),
+      logo: sellerForm.logoUrl.trim(),
       status: store.pracaSettings?.autoApproveSellers ? "APROVADO" : "EM_ANALISE",
-      rating: 5.0,
+      rating: 0,
       totalSalesCount: 0,
       totalGrossAOA: 0,
       totalPlatformCommissionAOA: 0,
@@ -89,18 +99,7 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
             sellerId: sellerId,
             role: s.currentUser.role === "SUPER_ADMIN" ? "SUPER_ADMIN" : "SELLER",
           }
-        : {
-            id: newSeller.userId,
-            name: sellerForm.legalName,
-            email: sellerForm.email,
-            phone: sellerForm.phone,
-            role: "SELLER",
-            isSeller: true,
-            sellerId: sellerId,
-            province: sellerForm.province,
-            municipio: sellerForm.municipio,
-            active: true,
-          },
+        : null,
     }));
 
     setSubmitted("seller");
@@ -108,8 +107,13 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
 
   const handleAffiliateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!affiliateForm.name || !affiliateForm.phone) {
-      alert("Por favor preencha os campos obrigatórios.");
+    setFormError(null);
+    if (!store.currentUser) {
+      setFormError("Inicie sessão ou crie uma conta antes de ativar a sua conta de afiliado.");
+      return;
+    }
+    if (!affiliateForm.name.trim() || !affiliateForm.phone.trim()) {
+      setFormError("Por favor preencha os campos obrigatórios.");
       return;
     }
 
@@ -118,12 +122,12 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
 
     const newAffiliate: AffiliateRecord = {
       id: affiliateId,
-      userId: store.currentUser?.id || `usr-aff-${Date.now()}`,
-      name: affiliateForm.name,
+      userId: store.currentUser.id,
+      name: affiliateForm.name.trim(),
       code: code,
-      email: affiliateForm.email,
-      phone: affiliateForm.phone,
-      whatsapp: affiliateForm.whatsapp,
+      email: affiliateForm.email.trim() || store.currentUser.email,
+      phone: affiliateForm.phone.trim(),
+      whatsapp: affiliateForm.whatsapp.trim() || affiliateForm.phone.trim(),
       status: "ATIVO",
       defaultCommissionRate: store.pracaSettings?.defaultAffiliateCommission || 5,
       totalClicks: 0,
@@ -135,8 +139,8 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
       paidCommissionAOA: 0,
       bankAccount: {
         bankName: affiliateForm.bankName,
-        iban: affiliateForm.iban,
-        holder: affiliateForm.accountHolder || affiliateForm.name,
+        iban: affiliateForm.iban.trim(),
+        holder: affiliateForm.accountHolder.trim() || affiliateForm.name.trim(),
       },
       createdAt: new Date().toISOString(),
     };
@@ -150,18 +154,7 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
             affiliateCode: code,
             role: s.currentUser.role === "SUPER_ADMIN" ? "SUPER_ADMIN" : "AFFILIATE",
           }
-        : {
-            id: newAffiliate.userId,
-            name: affiliateForm.name,
-            email: affiliateForm.email,
-            phone: affiliateForm.phone,
-            role: "AFFILIATE",
-            isAffiliate: true,
-            affiliateCode: code,
-            province: affiliateForm.province,
-            municipio: affiliateForm.municipio,
-            active: true,
-          },
+        : null,
     }));
 
     setSubmitted("affiliate");
@@ -238,6 +231,27 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
             </div>
           </div>
         </div>
+
+        {!store.currentUser && (
+          <div className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+            <span className="font-semibold">
+              Para submeter uma candidatura de vendedor ou afiliado, inicie sessão com a sua conta.
+            </span>
+            <button
+              type="button"
+              onClick={() => go("/entrar")}
+              className="rounded-xl bg-[#071B33] px-4 py-2 font-bold text-white hover:opacity-90"
+            >
+              Entrar / Criar Conta
+            </button>
+          </div>
+        )}
+
+        {formError && (
+          <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+            {formError}
+          </div>
+        )}
 
         {/* Success States */}
         {submitted === "seller" && (
@@ -389,7 +403,7 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
                   <input
                     type="tel"
                     required
-                    placeholder="923 111 222"
+                    placeholder="Telemóvel de contacto"
                     value={sellerForm.phone}
                     onChange={(e) => setSellerForm({ ...sellerForm, phone: e.target.value })}
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
@@ -402,7 +416,7 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
                   <input
                     type="tel"
                     required
-                    placeholder="923 111 222"
+                    placeholder="WhatsApp para pedidos"
                     value={sellerForm.whatsapp}
                     onChange={(e) => setSellerForm({ ...sellerForm, whatsapp: e.target.value })}
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
@@ -676,7 +690,7 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
                     </label>
                     <input
                       type="text"
-                      placeholder="AO06 0000 0000 0000 0000 0000 0"
+                      placeholder="IBAN da conta bancária"
                       value={affiliateForm.iban}
                       onChange={(e) => setAffiliateForm({ ...affiliateForm, iban: e.target.value })}
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 bg-white"

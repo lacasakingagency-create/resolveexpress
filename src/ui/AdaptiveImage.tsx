@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Icon } from "./kit";
 
 export interface AdaptiveImageProps {
   src: string;
@@ -22,7 +23,7 @@ export function AdaptiveImage({
   containerClassName = "",
   fitMode = "cover",
   aspect = "video",
-  fallbackSrc = "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80",
+  fallbackSrc = "",
   badge,
 }: AdaptiveImageProps) {
   const safeSrc = (src && typeof src === "string" && src.trim()) ? src.trim() : fallbackSrc;
@@ -71,7 +72,11 @@ export function AdaptiveImage({
           } ${className}`}
           loading="lazy"
         />
-      ) : null}
+      ) : (
+        <div className="flex h-full w-full items-center justify-center">
+          <Icon name="Image" className="size-8 text-muted-foreground/40" />
+        </div>
+      )}
       {badge}
     </div>
   );

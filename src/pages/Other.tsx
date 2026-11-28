@@ -13,6 +13,7 @@ import { CATEGORIES, LEGAL_DOCS } from "../lib/data";
 import { useStore, getSupportContactInfo, waLink, formatCurrency } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { PaymentCheckoutModal } from "../ui/PaymentCheckoutModal";
+import { isSupabaseConfigured, syncBookingToSupabaseStrict } from "../lib/supabase";
 
 const STATUS_CLS: Record<string, string> = {
   Recebido: "bg-mist text-primary",
@@ -37,31 +38,71 @@ export function Orders() {
   const [store, setStore] = useStore();
   const { t } = useI18n();
   const [payBooking, setPayBooking] = useState<any | null>(null);
+  const [orderErr, setOrderErr] = useState<string | null>(null);
 
-  const cancel = (id: string) =>
+  if (!store.currentUser) {
+    return (
+      <Section eyebrow={t("orders_eyebrow")} title={t("orders_title")}>
+        <Empty
+          icon="LockKeyhole"
+          title="Inicie sessão para ver os seus pedidos"
+          text="Apenas utilizadores autenticados podem consultar e gerir os seus pedidos."
+        >
+          <Btn kind="action" onClick={() => go("/entrar")}>
+            Iniciar Sessão
+          </Btn>
+        </Empty>
+      </Section>
+    );
+  }
+
+  const isAdminUser =
+    store.currentUser.role === "ADMIN" || store.currentUser.role === "SUPER_ADMIN";
+  const myBookings = isAdminUser
+    ? store.bookings
+    : store.bookings.filter(
+        (b) =>
+          b.userId === store.currentUser?.id ||
+          (b.phone && store.currentUser?.phone && b.phone === store.currentUser.phone)
+      );
+
+  const cancel = async (id: string) => {
+    setOrderErr(null);
+    const target = store.bookings.find((b) => b.id === id);
+    if (!target) return;
+    const updated = {
+      ...target,
+      status: "Cancelado" as const,
+      history: [
+        ...(target.history || []),
+        { at: new Date().toISOString(), status: "Cancelado" },
+      ],
+    };
+    if (isSupabaseConfigured()) {
+      const res = await syncBookingToSupabaseStrict(updated, "update");
+      if (!res.ok) {
+        setOrderErr(res.error || "Não foi possível cancelar o pedido no servidor.");
+        return;
+      }
+    }
     setStore((st) => ({
-      bookings: st.bookings.map((b) =>
-        b.id === id
-          ? {
-              ...b,
-              status: "Cancelado",
-              history: [
-                ...b.history,
-                { at: new Date().toISOString(), status: "Cancelado" },
-              ],
-            }
-          : b
-      ),
+      bookings: st.bookings.map((b) => (b.id === id ? updated : b)),
     }));
+  };
 
   return (
     <Section
       eyebrow={t("orders_eyebrow")}
       title={t("orders_title")}
     >
-      {store.bookings.length ? (
+      {orderErr && (
+        <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
+          {orderErr}
+        </div>
+      )}
+      {myBookings.length ? (
         <div className="flex flex-col gap-3">
-          {store.bookings.map((b) => (
+          {myBookings.map((b) => (
             <div
               key={b.id}
               className="grid gap-4 rounded-[var(--radius)] border border-border bg-paper p-5 @3xl:grid-cols-[1fr_auto]"
@@ -141,22 +182,28 @@ export function Orders() {
           customerName={payBooking.customer}
           customerPhone={payBooking.phone}
           deliveryAddress={payBooking.address}
-          onPaymentSuccess={(paymentResult) => {
+          onPaymentSuccess={async (paymentResult) => {
+            const target = store.bookings.find((b) => b.id === payBooking.id);
+            if (!target) return false;
+            const updated = {
+              ...target,
+              payment: paymentResult.method,
+              paymentStatus: paymentResult.status,
+              paymentReference: paymentResult.reference,
+              proofOfPayment: paymentResult.proofOfPayment,
+              paymentDetails: paymentResult.paymentDetails,
+            };
+            if (isSupabaseConfigured()) {
+              const res = await syncBookingToSupabaseStrict(updated, "update");
+              if (!res.ok) {
+                throw new Error(res.error || "Não foi possível atualizar o pagamento no servidor.");
+              }
+            }
             setStore((st) => ({
-              bookings: st.bookings.map((b) =>
-                b.id === payBooking.id
-                  ? {
-                      ...b,
-                      payment: paymentResult.method,
-                      paymentStatus: paymentResult.status,
-                      paymentReference: paymentResult.reference,
-                      proofOfPayment: paymentResult.proofOfPayment,
-                      paymentDetails: paymentResult.paymentDetails,
-                    }
-                  : b
-              ),
+              bookings: st.bookings.map((b) => (b.id === payBooking.id ? updated : b)),
             }));
             setPayBooking(null);
+            return true;
           }}
         />
       )}
@@ -165,7 +212,7 @@ export function Orders() {
 }
 
 export function Partner() {
-  const [, setStore] = useStore();
+  const [store, setStore] = useStore();
   const { t } = useI18n();
   const [form, setForm] = useState<{
     name: string;
@@ -200,7 +247,7 @@ export function Partner() {
     const err: Record<string, string> = {};
     if (form.name.trim().length < 3) err.name = "Nome completo.";
     if (!/^9\d{8}$/.test(form.phone.replace(/\D/g, "")))
-      err.phone = "9 dígitos, ex.: 923000000.";
+      err.phone = "Indique 9 dígitos válidos.";
     if (!/^\S+@\S+\.\S+$/.test(form.email)) err.email = "Email válido.";
     if (!form.skills.length)
       err.skills = "Escolha pelo menos uma especialidade.";
@@ -219,6 +266,22 @@ export function Partner() {
       setDone(true);
     }
   };
+
+  if (!store.currentUser) {
+    return (
+      <Section eyebrow={t("partner_eyebrow")} title={t("partner_title")}>
+        <Empty
+          icon="LockKeyhole"
+          title="Conta necessária para candidatura"
+          text="Inicie sessão ou crie uma conta primeiro para submeter a sua candidatura a profissional ou parceiro."
+        >
+          <Btn kind="action" onClick={() => go("/entrar")}>
+            Entrar / Criar Conta
+          </Btn>
+        </Empty>
+      </Section>
+    );
+  }
 
   if (done) {
     return (
@@ -251,7 +314,7 @@ export function Partner() {
             value={form.phone}
             onChange={set("phone")}
             className={inputCls}
-            placeholder="923000000"
+            placeholder="9XX XXX XXX"
           />
         </Field>
         <Field label="Email" error={errors.email}>
@@ -396,68 +459,91 @@ export function Contacts() {
   const { t } = useI18n();
   const support = getSupportContactInfo(store);
   const waHref = waLink(support.whatsapp, support.whatsappDefault);
+  const hasAnyContact = Boolean(
+    support.phone || support.whatsapp || support.email || support.days || support.hours
+  );
 
   return (
     <Section eyebrow={t("contacts_eyebrow")} title={t("contacts_title")}>
-      <div className="grid max-w-3xl gap-4 @3xl:grid-cols-2">
-        <div className="rounded-[var(--radius)] border border-border bg-paper p-5 space-y-3 shadow-xs">
-          <p className="flex items-center gap-3 text-sm">
-            <Icon name="Phone" className="size-5 text-action shrink-0" />
-            <span>
-              <strong className="text-primary">{t("contacts_phone_label")}:</strong>{" "}
-              <a
-                href={`tel:${support.phone.replace(/[^\d+]/g, "")}`}
-                className="font-semibold text-primary hover:underline"
-              >
-                {support.phone}
-              </a>
-            </span>
-          </p>
-          <p className="flex items-center gap-3 text-sm">
-            <Icon name="MessageCircle" className="size-5 text-whatsapp shrink-0" />
-            <span>
-              <strong className="text-primary">{t("contacts_whatsapp_label")}:</strong>{" "}
-              +{support.whatsapp}
-            </span>
-          </p>
-          <p className="flex items-center gap-3 text-sm">
-            <Icon name="Mail" className="size-5 text-primary shrink-0" />
-            <span>
-              <strong className="text-primary">{t("contacts_email_label")}:</strong>{" "}
-              <a
-                href={`mailto:${support.email}`}
-                className="font-semibold text-primary hover:underline"
-              >
-                {support.email}
-              </a>
-            </span>
-          </p>
-        </div>
+      {hasAnyContact ? (
+        <div className="grid max-w-3xl gap-4 @3xl:grid-cols-2">
+          {(support.phone || support.whatsapp || support.email) && (
+            <div className="rounded-[var(--radius)] border border-border bg-paper p-5 space-y-3 shadow-xs">
+              {support.phone && (
+                <p className="flex items-center gap-3 text-sm">
+                  <Icon name="Phone" className="size-5 text-action shrink-0" />
+                  <span>
+                    <strong className="text-primary">{t("contacts_phone_label")}:</strong>{" "}
+                    <a
+                      href={`tel:${support.phone.replace(/[^\d+]/g, "")}`}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      {support.phone}
+                    </a>
+                  </span>
+                </p>
+              )}
+              {support.whatsapp && (
+                <p className="flex items-center gap-3 text-sm">
+                  <Icon name="MessageCircle" className="size-5 text-whatsapp shrink-0" />
+                  <span>
+                    <strong className="text-primary">{t("contacts_whatsapp_label")}:</strong>{" "}
+                    +{support.whatsapp}
+                  </span>
+                </p>
+              )}
+              {support.email && (
+                <p className="flex items-center gap-3 text-sm">
+                  <Icon name="Mail" className="size-5 text-primary shrink-0" />
+                  <span>
+                    <strong className="text-primary">{t("contacts_email_label")}:</strong>{" "}
+                    <a
+                      href={`mailto:${support.email}`}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      {support.email}
+                    </a>
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
 
-        <div className="rounded-[var(--radius)] border border-border bg-paper p-5 space-y-3 shadow-xs">
-          <p className="flex items-center gap-3 text-sm">
-            <Icon name="Calendar" className="size-5 text-action shrink-0" />
-            <span>
-              <strong className="text-primary">{t("contacts_days_label")}:</strong>{" "}
-              {support.days}
-            </span>
-          </p>
-          <p className="flex items-center gap-3 text-sm">
-            <Icon name="Clock" className="size-5 text-action shrink-0" />
-            <span>
-              <strong className="text-primary">{t("contacts_hours_label")}:</strong>{" "}
-              {support.hours}
-            </span>
-          </p>
-          <p className="flex items-center gap-3 text-sm">
-            <Icon name="MapPin" className="size-5 text-action shrink-0" />
-            <span>
-              <strong className="text-primary">{t("contacts_location_label")}:</strong>{" "}
-              Huambo, Angola
-            </span>
-          </p>
+          <div className="rounded-[var(--radius)] border border-border bg-paper p-5 space-y-3 shadow-xs">
+            {support.days && (
+              <p className="flex items-center gap-3 text-sm">
+                <Icon name="Calendar" className="size-5 text-action shrink-0" />
+                <span>
+                  <strong className="text-primary">{t("contacts_days_label")}:</strong>{" "}
+                  {support.days}
+                </span>
+              </p>
+            )}
+            {support.hours && (
+              <p className="flex items-center gap-3 text-sm">
+                <Icon name="Clock" className="size-5 text-action shrink-0" />
+                <span>
+                  <strong className="text-primary">{t("contacts_hours_label")}:</strong>{" "}
+                  {support.hours}
+                </span>
+              </p>
+            )}
+            <p className="flex items-center gap-3 text-sm">
+              <Icon name="MapPin" className="size-5 text-action shrink-0" />
+              <span>
+                <strong className="text-primary">{t("contacts_location_label")}:</strong>{" "}
+                Huambo, Angola
+              </span>
+            </p>
+          </div>
         </div>
-      </div>
+      ) : (
+        <Empty
+          icon="Phone"
+          title="Contactos ainda não configurados"
+          text="Os dados oficiais de atendimento (telefone, WhatsApp, email e horário) ainda não foram definidos pela administração."
+        />
+      )}
 
       {waHref && (
         <div className="mt-6">
@@ -657,11 +743,11 @@ export const Account = () => (
   <Section eyebrow="Conta" title="Entrar ou criar conta.">
     <Empty
       icon="LockKeyhole"
-      title="Contas ativam na Etapa 2"
-      text="Login, registo e recuperação de palavra-passe usam Supabase Auth, que ainda não está ligado. Por agora os seus pedidos ficam neste dispositivo."
+      title="Acesso à Conta"
+      text="Inicie sessão ou crie uma conta de cliente para aceder aos seus pedidos e serviços."
     >
-      <Btn kind="ink" onClick={() => go("/pedidos")}>
-        Ver os meus pedidos
+      <Btn kind="action" onClick={() => go("/entrar")}>
+        Entrar / Criar Conta
       </Btn>
     </Empty>
   </Section>
