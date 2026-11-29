@@ -36,12 +36,13 @@ import {
   PublicDocuments,
   Account,
 } from "./pages/Other";
-import { AuthProvider } from "./lib/AuthContext";
+import { AuthProvider, useAuth } from "./lib/AuthContext";
 import { ProtectedRoute } from "./lib/ProtectedRoute";
 
 function AppContent() {
   const route = useRoute();
   const [store, updateStore] = useStore();
+  const { authCallbackPending } = useAuth();
   const { t } = useI18n();
   const [showAI, setShowAI] = useState(false);
   const [path, query] = route.split("?");
@@ -184,6 +185,9 @@ function AppContent() {
     case "escolha-ambiente":
       content = <Auth initialTab="login" mode="login" />;
       break;
+    case "auth":
+      content = <Auth initialTab="login" mode="login" />;
+      break;
     case "cadastro":
     case "registar":
     case "registo":
@@ -308,9 +312,22 @@ function AppContent() {
     <div className="@container flex min-h-screen flex-col bg-background font-sans text-foreground overflow-x-clip">
       <Header
         route={"/" + parts.join("/")}
-        onOpenAI={() => setShowAI(true)}
       />
-      <main className="flex-1 pb-16 sm:pb-0">{content}</main>
+      <main className="flex-1 pb-16 sm:pb-0">
+        {authCallbackPending ? (
+          <div className="min-h-[60vh] flex flex-col items-center justify-center p-8 text-center">
+            <Icon name="Loader2" className="size-10 animate-spin text-action mb-4" />
+            <p className="font-display text-lg font-bold text-primary">
+              A confirmar o seu email e a iniciar sessão...
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              A validar a sessão e a preparar o seu portal Resolve Express.
+            </p>
+          </div>
+        ) : (
+          content
+        )}
+      </main>
       <Footer />
 
       {/* Floating Buttons: WhatsApp (Right) & Resolve AI (Left - Desktop) */}

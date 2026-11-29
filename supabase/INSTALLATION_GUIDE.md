@@ -116,3 +116,20 @@ Após o deploy:
    - Aceda a `/admin` e confirme que o painel administrativo carrega com sucesso.
    - Teste o carregamento do logótipo em **Configurações -> Logótipo Oficial da Plataforma**.
    - Confirme que a imagem é gravada no bucket `public-assets` e transmitida ao cabeçalho.
+
+---
+
+## 📧 Passo 6: Configurar URL de Confirmação e Templates de Email no Supabase
+
+Para garantir que os emails de confirmação abrem sempre o domínio oficial em produção (`https://resolveexpress.vercel.app`) e nunca redirecionam para `localhost:3000`:
+
+1. No painel do Supabase, aceda a **Authentication -> URL Configuration**:
+   - **Site URL**: `https://resolveexpress.vercel.app`
+   - **Redirect URLs**:
+     - `https://resolveexpress.vercel.app`
+     - `https://resolveexpress.vercel.app/**`
+     - `http://localhost:3000` (apenas para desenvolvimento local)
+2. Em **Authentication -> Email Templates -> Confirm signup**:
+   - Garanta que o botão/link utiliza `{{ .ConfirmationURL }}` (ou `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=signup`), sem qualquer endereço `localhost` fixo no HTML.
+   - A aplicação envia automaticamente `emailRedirectTo: "https://resolveexpress.vercel.app"` em produção e utiliza a origem local efetiva em desenvolvimento.
+

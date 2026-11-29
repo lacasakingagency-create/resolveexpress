@@ -225,7 +225,7 @@ export function Intermediario() {
   return (
     <div className="min-h-screen bg-slate-50/60 pb-20">
       {/* Hero Header */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#071B33] via-[#0E294B] to-[#12365A] py-12 px-4 text-white sm:py-16 sm:px-6 lg:px-8">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#071B33] via-[#0E294B] to-[#12365A] py-12 px-4 text-white sm:py-16 sm:px-6 lg:px-8 xl:px-10">
         {hasIntermediaryHeroImg && (
           <>
             <img
@@ -238,7 +238,7 @@ export function Intermediario() {
             <div className="absolute inset-0 bg-gradient-to-br from-[#071B33]/85 via-[#0E294B]/75 to-[#12365A]/85 pointer-events-none" />
           </>
         )}
-        <div className="relative z-10 mx-auto max-w-6xl">
+        <div className="relative z-10 w-full">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="max-w-2xl">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/20 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-orange-300 ring-1 ring-orange-400/30">
@@ -308,7 +308,7 @@ export function Intermediario() {
       </div>
 
       {/* Main Content Area */}
-      <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 lg:px-8">
+      <div className="w-full px-4 pt-8 sm:px-6 lg:px-8 xl:px-10">
         {/* Categories Horizontal Carousel */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-3">

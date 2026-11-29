@@ -8,11 +8,17 @@ import {
   signInWithSupabase,
   signUpWithSupabase,
   signOutSupabase,
+  resendSignupConfirmationEmail,
   getSupabaseProfileDetailed,
   ensureClientProfileStrict,
   mapDbRoleToUserRoleStrict,
+  getInitialAuthCallbackSnapshot,
+  parseAuthCallbackFromLocation,
+  completeAuthCallbackFromUrl,
+  cleanAuthCallbackUrl,
 } from "./supabase";
 import { useStore, type UserAccount, type UserRole } from "./store";
+import { go } from "../ui/kit";
 import {
   refreshPlatformAssetsSnapshot,
   refreshPlatformSettingsSnapshot,
@@ -62,6 +68,10 @@ interface AuthContextType {
   profileError: string | null;
   profileDiagnostics: SupabaseProfileDiagnostics | null;
   loading: boolean;
+  authCallbackPending: boolean;
+  authCallbackError: string | null;
+  authCallbackNotice: string | null;
+  clearAuthCallbackFeedback: () => void;
   isConfigured: boolean;
   configDiagnostics: SupabaseConfigDiagnostics;
   signIn: (
@@ -96,6 +106,7 @@ interface AuthContextType {
     profileError?: string | null;
     profileDiagnostics?: SupabaseProfileDiagnostics | null;
   }>;
+  resendConfirmationEmail: (email: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<SyncProfileOutcome | null>;
   hasRole: (allowedRoles: UserRole[]) => boolean;
@@ -108,11 +119,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authCallbackPending, setAuthCallbackPending] = useState<boolean>(() => {
+    const diag = getSupabaseConfigDiagnostics();
+    if (!diag.configured) return false;
+    return Boolean(
+      getInitialAuthCallbackSnapshot()?.isCallback ||
+        (typeof window !== "undefined" && parseAuthCallbackFromLocation().isCallback)
+    );
+  });
+  const [authCallbackError, setAuthCallbackError] = useState<string | null>(null);
+  const [authCallbackNotice, setAuthCallbackNotice] = useState<string | null>(null);
   const [profileStatus, setProfileStatus] = useState<ProfileLoadStatus>("idle");
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileDiagnostics, setProfileDiagnostics] = useState<SupabaseProfileDiagnostics | null>(null);
 
   const authEpochRef = useRef(0);
+  const signOutEpochRef = useRef(0);
+  const activeCallbackRef = useRef(false);
   const inFlightSyncRef = useRef<{
     userId: string;
     epoch: number;
@@ -120,6 +143,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   } | null>(null);
   const currentUserRef = useRef<UserAccount | null>(store.currentUser);
   currentUserRef.current = store.currentUser;
+
+  const clearAuthCallbackFeedback = () => {
+    setAuthCallbackError(null);
+    setAuthCallbackNotice(null);
+  };
 
   // Authoritative profile synchronization from public.profiles via auth.uid().
   // Never fabricates or downgrades an account to CUSTOMER on transient error or missing row.
@@ -312,39 +340,116 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const diag = getSupabaseConfigDiagnostics();
 
     if (!diag.configured) {
+      setAuthCallbackPending(false);
       setLoading(false);
       return;
     }
 
     const mountEpoch = authEpochRef.current;
+    const mountSignOutEpoch = signOutEpochRef.current;
 
-    // 1. Initial Session Check
-    supabase.auth
-      .getSession()
-      .then(async ({ data: { session: initialSession }, error }) => {
+    const initializeAuth = async () => {
+      const hasCallback = Boolean(
+        getInitialAuthCallbackSnapshot()?.isCallback ||
+          (typeof window !== "undefined" && parseAuthCallbackFromLocation().isCallback)
+      );
+
+      if (hasCallback) {
+        activeCallbackRef.current = true;
+        setAuthCallbackPending(true);
+        try {
+          const cbResult = await completeAuthCallbackFromUrl();
+          if (!mounted || mountSignOutEpoch !== signOutEpochRef.current) return;
+
+          if (cbResult.handled) {
+            if (!cbResult.ok || !cbResult.user || !cbResult.session) {
+              setSession(null);
+              setUser(null);
+              setStore(() => ({ currentUser: null }));
+              setProfileStatus("idle");
+              setProfileError(null);
+              setProfileDiagnostics(null);
+              setAuthCallbackNotice(null);
+              setAuthCallbackError(
+                cbResult.error || "Não foi possível confirmar o seu email."
+              );
+              cleanAuthCallbackUrl("/entrar");
+              go("/entrar");
+              return;
+            }
+
+            setSession(cbResult.session);
+            setUser(cbResult.user);
+
+            const outcome = await syncProfile(cbResult.user, {
+              forceRefresh: true,
+              ensureIfMissingClient: true,
+            });
+            if (!mounted || mountSignOutEpoch !== signOutEpochRef.current) return;
+
+            refreshPlatformAssetsSnapshot();
+            refreshPlatformSettingsSnapshot();
+
+            if (outcome.status === "ready" && outcome.profile) {
+              const targetRoute =
+                getDashboardRouteForRole(outcome.profile.role) || "/portal-cliente";
+              setAuthCallbackError(null);
+              setAuthCallbackNotice(
+                "Email confirmado com sucesso! A sua conta está ativa."
+              );
+              cleanAuthCallbackUrl(targetRoute);
+              go(targetRoute);
+            } else {
+              setAuthCallbackNotice(null);
+              setAuthCallbackError(
+                outcome.error ||
+                  "Email confirmado, mas não foi possível validar o perfil em public.profiles."
+              );
+              cleanAuthCallbackUrl("/entrar");
+              go("/entrar");
+            }
+            return;
+          }
+        } finally {
+          activeCallbackRef.current = false;
+          if (mounted) {
+            setAuthCallbackPending(false);
+            setLoading(false);
+          }
+        }
+      }
+
+      // Standard initial session check (non-callback)
+      const {
+        data: { session: initialSession },
+        error,
+      } = await supabase.auth.getSession();
+      if (!mounted || mountEpoch !== authEpochRef.current) return;
+      if (error) {
+        console.warn("Supabase getSession warning:", error.message);
+      }
+      setSession(initialSession);
+      setUser(initialSession?.user ?? null);
+
+      if (initialSession?.user) {
+        await syncProfile(initialSession.user);
         if (!mounted || mountEpoch !== authEpochRef.current) return;
-        if (error) {
-          console.warn("Supabase getSession warning:", error.message);
-        }
-        setSession(initialSession);
-        setUser(initialSession?.user ?? null);
+        refreshPlatformAssetsSnapshot();
+        refreshPlatformSettingsSnapshot();
+      } else {
+        setStore(() => ({ currentUser: null }));
+        setProfileStatus("idle");
+        setProfileError(null);
+        setProfileDiagnostics(null);
+      }
 
-        if (initialSession?.user) {
-          await syncProfile(initialSession.user);
-          if (!mounted || mountEpoch !== authEpochRef.current) return;
-          refreshPlatformAssetsSnapshot();
-          refreshPlatformSettingsSnapshot();
-        } else {
-          setStore(() => ({ currentUser: null }));
-          setProfileStatus("idle");
-          setProfileError(null);
-          setProfileDiagnostics(null);
-        }
+      if (mounted && mountEpoch === authEpochRef.current) {
+        setAuthCallbackPending(false);
+        setLoading(false);
+      }
+    };
 
-        if (mounted && mountEpoch === authEpochRef.current) {
-          setLoading(false);
-        }
-      });
+    void initializeAuth();
 
     // 2. Real-time auth state listener (deferred out of auth lock via setTimeout 0)
     const {
@@ -353,6 +458,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!mounted) return;
       if (event === "SIGNED_OUT") {
         authEpochRef.current += 1;
+        signOutEpochRef.current += 1;
+        activeCallbackRef.current = false;
         inFlightSyncRef.current = null;
         setSession(null);
         setUser(null);
@@ -360,6 +467,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfileStatus("idle");
         setProfileError(null);
         setProfileDiagnostics(null);
+        setAuthCallbackPending(false);
         setLoading(false);
         setTimeout(() => {
           refreshPlatformAssetsSnapshot();
@@ -371,6 +479,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         currentSession?.user &&
         (event === "SIGNED_IN" || event === "USER_UPDATED" || event === "TOKEN_REFRESHED")
       ) {
+        if (activeCallbackRef.current) {
+          // Callback flow in initializeAuth is actively validating & redirecting this user.
+          setSession(currentSession);
+          setUser(currentSession.user);
+          return;
+        }
         if (event === "SIGNED_IN") {
           authEpochRef.current += 1;
         }
@@ -590,10 +704,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const resendConfirmationEmail = async (email: string): Promise<{ error: Error | null }> => {
+    const { error } = await resendSignupConfirmationEmail(email);
+    return { error: error ? (error instanceof Error ? error : new Error(String((error as any).message || error))) : null };
+  };
+
   const signOut = async () => {
     authEpochRef.current += 1;
+    signOutEpochRef.current += 1;
+    activeCallbackRef.current = false;
     inFlightSyncRef.current = null;
     setLoading(true);
+    setAuthCallbackPending(false);
     setSession(null);
     setUser(null);
     setStore(() => ({ currentUser: null }));
@@ -631,15 +753,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profileError,
       profileDiagnostics,
       loading,
+      authCallbackPending,
+      authCallbackError,
+      authCallbackNotice,
+      clearAuthCallbackFeedback,
       isConfigured: configDiagnostics.configured,
       configDiagnostics,
       signIn,
       signUp,
+      resendConfirmationEmail,
       signOut,
       refreshProfile,
       hasRole,
     }),
-    [session, user, store.currentUser, profileStatus, profileError, profileDiagnostics, loading]
+    [
+      session,
+      user,
+      store.currentUser,
+      profileStatus,
+      profileError,
+      profileDiagnostics,
+      loading,
+      authCallbackPending,
+      authCallbackError,
+      authCallbackNotice,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

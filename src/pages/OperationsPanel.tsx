@@ -529,8 +529,8 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
       )}
 
       {/* Banner Principal Operacional */}
-      <div className="bg-gradient-to-r from-[#071B33] via-slate-900 to-[#12365A] text-white pt-8 pb-10 px-4 sm:px-6 lg:px-8 border-b border-white/10">
-        <div className="mx-auto max-w-7xl">
+      <div className="bg-gradient-to-r from-[#071B33] via-slate-900 to-[#12365A] text-white pt-8 pb-10 px-4 sm:px-6 lg:px-8 xl:px-10 border-b border-white/10">
+        <div className="w-full">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 mb-1.5">
@@ -614,7 +614,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
       </div>
 
       {/* Navegação entre Abas Operacionais */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 -mt-4">
+      <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 -mt-4">
         <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none rounded-2xl bg-white dark:bg-slate-900 p-2 shadow-lg border border-slate-200 dark:border-slate-800">
           {[
             { id: "visao", label: "Visão Geral & SLA", icon: "LayoutDashboard" },
@@ -646,7 +646,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
       </div>
 
       {/* Conteúdo Dinâmico por Aba */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-6">
+      <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 mt-6">
         {/* ================= ABA 1: VISÃO GERAL & SLA ================= */}
         {activeTab === "visao" && (
           <div className="space-y-6">

@@ -1691,7 +1691,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
   const supabaseDiag = getSupabaseConfigDiagnostics();
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 @3xl:px-8">
+    <div className="w-full px-4 py-8 sm:px-6 lg:px-8 xl:px-10">
       {/* Top Banner */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>

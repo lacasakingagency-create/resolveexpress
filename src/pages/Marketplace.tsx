@@ -400,7 +400,7 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
   return (
     <div className="min-h-screen bg-slate-50/40">
       {/* Hero Banner — Loja Oficial de Produtos */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#071B33] via-[#0E294B] to-[#12365A] py-10 px-4 text-white sm:py-14 sm:px-6 lg:px-8">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#071B33] via-[#0E294B] to-[#12365A] py-10 px-4 text-white sm:py-14 sm:px-6 lg:px-8 xl:px-10">
         {hasLojaHeroImg && (
           <>
             <img
@@ -414,7 +414,7 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
           </>
         )}
         <div className="absolute -right-20 -top-20 size-72 rounded-full bg-[#E6540F]/15 blur-3xl pointer-events-none" />
-        <div className="relative z-10 mx-auto max-w-7xl flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+        <div className="relative z-10 w-full flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-2 rounded-full bg-orange-500/20 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-orange-300 ring-1 ring-orange-400/30">
               <Icon name="ShoppingBag" className="size-3.5 text-[#E6540F]" />

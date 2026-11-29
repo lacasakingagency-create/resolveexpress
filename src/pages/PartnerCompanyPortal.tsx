@@ -222,7 +222,7 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 @3xl:px-8">
+    <div className="w-full px-4 py-8 sm:px-6 lg:px-8 xl:px-10">
       {/* Company Header */}
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-[calc(var(--radius)*1.5)] border border-border bg-paper p-6 shadow-xs">
         <div className="flex items-center gap-4">

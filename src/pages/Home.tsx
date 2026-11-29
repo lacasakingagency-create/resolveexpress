@@ -217,26 +217,21 @@ export function CategoryCard({ c }: { c: Category }) {
       </div>
 
       {/* Information Body */}
-      <div className="flex flex-1 flex-col p-4 justify-between space-y-3">
+      <div className="flex flex-1 flex-col p-4 sm:p-5 justify-between space-y-3">
         <div>
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-base font-bold text-primary group-hover:text-action transition-colors truncate">
-              {c.name.replace("Resolve ", "")}
-            </h3>
-            <span className="shrink-0 text-[11px] font-semibold text-muted-foreground bg-mist px-2 py-0.5 rounded-full">
-              {n} {n === 1 ? t("section_cats_service_one") : t("section_cats_service_many")}
-            </span>
-          </div>
-          <p className="line-clamp-2 text-xs text-muted-foreground mt-1.5 leading-relaxed">
+          <h3 className="font-display text-base sm:text-lg font-bold text-primary group-hover:text-action transition-colors leading-snug">
+            {c.name.replace("Resolve ", "")}
+          </h3>
+          <p className="line-clamp-2 text-xs sm:text-sm text-muted-foreground mt-1.5 leading-relaxed">
             {c.short}
           </p>
         </div>
 
-        <div className="flex w-full items-center justify-between text-xs border-t border-border/70 pt-2.5">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            {t("section_cats_verified_team")}
+        <div className="flex w-full items-center justify-between gap-2 text-xs border-t border-border/70 pt-3">
+          <span className="text-[11px] font-medium text-muted-foreground tabular-nums truncate">
+            {n} {n === 1 ? t("section_cats_service_one") : t("section_cats_service_many")} · {t("section_cats_verified_team")}
           </span>
-          <span className="flex items-center gap-1 font-bold text-action group-hover:translate-x-0.5 transition-transform">
+          <span className="flex shrink-0 items-center gap-1 font-bold text-action group-hover:translate-x-0.5 transition-transform">
             {t("section_cats_explore")}
             <Icon name="ArrowRight" className="size-3.5" />
           </span>
@@ -471,10 +466,10 @@ export function Home() {
 
   return (
     <>
-      {/* HERO SECTION COM CARROSSEL DE DOIS BANNERS */}
-      <section className="relative px-3 pt-4 pb-6 sm:px-6 @3xl:px-8 max-w-7xl mx-auto">
+      {/* HERO SECTION COM CARROSSEL DE BANNERS (LARGURA TOTAL) */}
+      <section className="relative w-full px-4 pt-4 pb-6 sm:px-6 lg:px-8 xl:px-10">
         <div
-          className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-neutral-900 shadow-xl min-h-[420px] sm:min-h-[460px] md:min-h-[490px] flex items-center"
+          className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-neutral-900 shadow-xl min-h-[420px] sm:min-h-[460px] md:min-h-[500px] flex items-center"
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
           onTouchStart={handleTouchStart}
@@ -601,7 +596,6 @@ export function Home() {
                               <div className="flex flex-wrap items-center gap-2">
                                 {showEyebrow && (
                                   <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold text-white border border-white/30 backdrop-blur-xs">
-                                    <span className="size-2 rounded-full bg-action animate-pulse" />
                                     {banner.eyebrow}
                                   </span>
                                 )}
@@ -783,7 +777,7 @@ export function Home() {
           </Btn>
         }
       >
-        <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:gap-6">
           {cats.map((c) => (
             <CategoryCard key={c.id} c={c} />
           ))}
@@ -809,7 +803,7 @@ export function Home() {
               <p className="text-xs mt-1">Os produtos adicionados pela administração aparecerão aqui automaticamente.</p>
             </div>
           ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:gap-6">
             {homeFeaturedProducts.map((p) => {
               const currentPrice = p.promotionalPriceAOA || p.priceAOA;
               const isAdded = addedId === p.id;
@@ -978,7 +972,7 @@ export function Home() {
               <p className="text-xs mt-1">Os produtos adicionados por vendedores verificados ou pela administração aparecerão aqui.</p>
             </div>
           ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:gap-6">
             {pracaHomeProducts.map((p) => {
               const currentPrice = p.promotionalPriceAOA || p.priceAOA;
               const isAdded = addedId === p.id;
@@ -1115,7 +1109,7 @@ export function Home() {
           eyebrow={t("section_feat_eyebrow")}
           title={t("section_feat_title")}
         >
-          <div className="grid gap-4 @3xl:grid-cols-2 @5xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:gap-6">
             {featured.map((s) => (
               <ServiceCard key={s.id} svc={s} />
             ))}
@@ -1174,7 +1168,7 @@ export function Home() {
         </Section>
       </div>
 
-      <section className="mx-auto grid max-w-6xl gap-4 px-4 py-16 @3xl:grid-cols-2 @3xl:px-8 @3xl:py-24">
+      <section className="grid w-full gap-5 px-4 py-12 sm:px-6 lg:px-8 xl:px-10 @3xl:grid-cols-2 @3xl:py-16">
         <div className="flex flex-col items-start gap-6 rounded-[calc(var(--radius)*1.5)] bg-action p-8 text-action-ink @3xl:p-12">
           <Icon name="Hammer" className="size-8" />
           <h2 className="font-display text-3xl leading-tight font-bold">

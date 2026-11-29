@@ -149,7 +149,7 @@ export function Importacao() {
   return (
     <div className="min-h-screen bg-slate-50/60 pb-20">
       {/* Hero Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#071B33] via-[#0E294B] to-[#12365A] py-14 px-4 text-white sm:py-20 sm:px-6 lg:px-8">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#071B33] via-[#0E294B] to-[#12365A] py-14 px-4 text-white sm:py-20 sm:px-6 lg:px-8 xl:px-10">
         {hasImportacaoHeroImg && (
           <>
             <img
@@ -164,7 +164,7 @@ export function Importacao() {
         )}
         <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#E6540F_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
         
-        <div className="relative z-10 mx-auto max-w-5xl text-center">
+        <div className="relative z-10 w-full text-center">
           <div className="inline-flex items-center gap-2 rounded-full bg-orange-500/20 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-orange-300 ring-1 ring-orange-400/30">
             <Icon name="Plane" className="size-4 text-orange-400" />
             {t("import_badge")}
@@ -223,7 +223,7 @@ export function Importacao() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6 lg:px-8">
+      <div className="w-full px-4 pt-10 sm:px-6 lg:px-8 xl:px-10">
         {/* =========================================================
             ABA 1: IMPORTAÇÃO POR ENCOMENDA
         ========================================================= */}

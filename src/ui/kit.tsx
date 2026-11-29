@@ -102,7 +102,7 @@ export const Section = ({
   <section
     id={id}
     className={
-      "mx-auto w-full max-w-6xl px-4 py-16 @3xl:px-8 @3xl:py-24 " + className
+      "w-full px-4 py-12 sm:px-6 lg:px-8 xl:px-10 @3xl:py-16 " + className
     }
   >
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">

@@ -338,7 +338,7 @@ export function PracaMarketplace({
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-20">
       {/* 1. HERO DO MARKETPLACE A PRAÇA */}
-      <div className="relative bg-gradient-to-br from-primary via-slate-900 to-[#12365A] text-white pt-8 pb-14 px-4 sm:px-6 lg:px-8 overflow-hidden">
+      <div className="relative bg-gradient-to-br from-primary via-slate-900 to-[#12365A] text-white pt-8 pb-14 px-4 sm:px-6 lg:px-8 xl:px-10 overflow-hidden">
         {hasPracaHeroImg && (
           <>
             <img
@@ -355,7 +355,7 @@ export function PracaMarketplace({
         <div className="absolute -right-20 -top-20 size-80 rounded-full bg-action/20 blur-3xl pointer-events-none" />
         <div className="absolute left-1/3 -bottom-20 size-96 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 mx-auto max-w-7xl">
+        <div className="relative z-10 w-full">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
             <div className="max-w-2xl text-center md:text-left">
               <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-xs font-bold text-action backdrop-blur-md border border-white/15 mb-3">
@@ -451,8 +451,8 @@ export function PracaMarketplace({
       </div>
 
       {/* 2. BARRA DE NAVEGAÇÃO DE CATEGORIAS (20 Categorias da Praça) */}
-      <div className="sticky top-16 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-xs">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="sticky top-[93px] sm:top-[101px] z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10">
           <div className="flex items-center gap-2 overflow-x-auto py-3 no-scrollbar">
             <button
               type="button"
@@ -530,7 +530,7 @@ export function PracaMarketplace({
       </div>
 
       {/* 3. CONTEÚDO PRINCIPAL: FILTROS + CATÁLOGO + VENDEDORES */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+      <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
         {/* Barra de Filtros e Ordenação */}
         <div className="mb-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">

@@ -25,6 +25,10 @@ export function Auth({
     profileStatus,
     profileError,
     profileDiagnostics,
+    authCallbackError,
+    authCallbackNotice,
+    clearAuthCallbackFeedback,
+    resendConfirmationEmail,
     refreshProfile,
     signIn,
     signUp,
@@ -91,6 +95,9 @@ export function Auth({
   const [clientRegErrors, setClientRegErrors] = useState<Record<string, string>>({});
   const [regLoading, setRegLoading] = useState(false);
   const [regConfirmationNotice, setRegConfirmationNotice] = useState<string | null>(null);
+  const [pendingConfirmationEmail, setPendingConfirmationEmail] = useState<string>("");
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const currentProvMunicipalities =
     ANGOLA_PROVINCES.find(
@@ -102,6 +109,29 @@ export function Auth({
   const [loginPass, setLoginPass] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
+
+  const handleResendConfirmation = async (targetEmail: string) => {
+    const emailToSend = targetEmail.trim();
+    if (!emailToSend) {
+      setResendFeedback({
+        ok: false,
+        msg: "Introduza o seu email no campo de acesso para reenviar a confirmação.",
+      });
+      return;
+    }
+    setResendLoading(true);
+    setResendFeedback(null);
+    const { error } = await resendConfirmationEmail(emailToSend);
+    setResendLoading(false);
+    if (error) {
+      setResendFeedback({ ok: false, msg: formatSupabaseAuthError(error) });
+      return;
+    }
+    setResendFeedback({
+      ok: true,
+      msg: `Novo email de confirmação enviado para ${emailToSend}. Verifique a caixa de entrada e o spam.`,
+    });
+  };
 
   // Clear credential fields whenever session/user is logged out
   useEffect(() => {
@@ -171,8 +201,11 @@ export function Auth({
             return;
           }
           if (requiresEmailConfirmation || (user && !signUpSession)) {
+            const createdEmail = clientReg.email.trim();
+            setPendingConfirmationEmail(createdEmail);
+            setResendFeedback(null);
             setRegConfirmationNotice(
-              `Conta criada para ${clientReg.email.trim()}. Confirme o link enviado ao seu email para ativar o acesso e depois clique em "Entrar na Conta".`
+              `Conta criada para ${createdEmail}. Confirme o link enviado ao seu email para ativar o acesso. Ao clicar no link, será encaminhado automaticamente para o Portal do Cliente.`
             );
             setRegLoading(false);
             return;
@@ -303,6 +336,66 @@ export function Auth({
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:py-16 @3xl:px-8">
+      {/* Feedback de callback de confirmação de email */}
+      {authCallbackError && (
+        <div className="mb-8 rounded-2xl border-2 border-red-300 bg-red-50 p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <Icon name="MailWarning" className="size-6 shrink-0 text-red-600 mt-0.5" />
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-red-700">
+                  Confirmação de Email
+                </p>
+                <p className="text-sm font-semibold text-red-900">{authCallbackError}</p>
+                {resendFeedback && (
+                  <p
+                    className={
+                      "text-xs font-semibold " +
+                      (resendFeedback.ok ? "text-emerald-700" : "text-red-700")
+                    }
+                  >
+                    {resendFeedback.msg}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Btn
+                kind="action"
+                className="text-xs min-h-9 px-3"
+                disabled={resendLoading}
+                onClick={() => handleResendConfirmation(loginIdent || pendingConfirmationEmail || clientReg.email)}
+              >
+                {resendLoading ? "A reenviar..." : "Reenviar Email"}
+              </Btn>
+              <button
+                type="button"
+                onClick={clearAuthCallbackFeedback}
+                className="px-3 py-2 text-xs font-bold text-red-700 hover:underline cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {authCallbackNotice && !authCallbackError && (
+        <div className="mb-8 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs sm:text-sm text-emerald-950 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Icon name="CheckCircle2" className="size-5 shrink-0 text-emerald-600" />
+            <span className="font-semibold">{authCallbackNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={clearAuthCallbackFeedback}
+            className="text-xs font-bold text-emerald-800 hover:underline cursor-pointer"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+
       {/* Aviso explícito se houver sessão Supabase sem perfil válido em public.profiles */}
       {isConfigured && session && !store.currentUser && (profileStatus === "error" || profileStatus === "missing") && (
         <div className="mb-8 rounded-2xl border-2 border-red-300 bg-red-50 p-4 sm:p-5">
@@ -454,19 +547,40 @@ export function Auth({
           {regConfirmationNotice && (
             <div className="mb-5 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-xs sm:text-sm text-emerald-950 flex items-start gap-3">
               <Icon name="CheckCircle2" className="size-5 shrink-0 text-emerald-600 mt-0.5" />
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <p className="font-bold">{regConfirmationNotice}</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginIdent(clientReg.email.trim());
-                    setTab("login");
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 cursor-pointer"
-                >
-                  <Icon name="LogIn" className="size-3.5" />
-                  Ir para Iniciar Sessão
-                </button>
+                {resendFeedback && (
+                  <p
+                    className={
+                      "text-xs font-semibold " +
+                      (resendFeedback.ok ? "text-emerald-800" : "text-red-700")
+                    }
+                  >
+                    {resendFeedback.msg}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginIdent((pendingConfirmationEmail || clientReg.email).trim());
+                      setTab("login");
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 cursor-pointer"
+                  >
+                    <Icon name="LogIn" className="size-3.5" />
+                    Ir para Iniciar Sessão
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resendLoading}
+                    onClick={() => handleResendConfirmation(pendingConfirmationEmail || clientReg.email)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Icon name="Mail" className="size-3.5" />
+                    {resendLoading ? "A reenviar..." : "Reenviar Email de Confirmação"}
+                  </button>
+                </div>
               </div>
             </div>
           )}

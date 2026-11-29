@@ -1,4 +1,4 @@
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createClient, SupabaseClient, type EmailOtpType } from "@supabase/supabase-js";
 import type { Product, Service } from "./data";
 import type { BookingRecord, ProductOrderRecord } from "./store";
 
@@ -25,6 +25,24 @@ const RAW_ENV_SUPABASE_ANON_KEY: string =
   RAW_ENV_PUBLISHABLE_KEY ||
   RAW_ENV_PUBLISHABLE_DEFAULT_KEY ||
   "";
+
+const RAW_ENV_VITE_SITE_URL: string =
+  (typeof import.meta !== "undefined" && import.meta.env
+    ? import.meta.env.VITE_SITE_URL
+    : "") || "";
+const RAW_ENV_VITE_PUBLIC_SITE_URL: string =
+  (typeof import.meta !== "undefined" && import.meta.env
+    ? import.meta.env.VITE_PUBLIC_SITE_URL
+    : "") || "";
+const RAW_ENV_VITE_APP_URL: string =
+  (typeof import.meta !== "undefined" && import.meta.env
+    ? import.meta.env.VITE_APP_URL
+    : "") || "";
+const IS_PROD_BUILD: boolean = Boolean(
+  typeof import.meta !== "undefined" && import.meta.env && import.meta.env.PROD
+);
+
+export const OFFICIAL_PRODUCTION_URL = "https://resolveexpress.vercel.app";
 
 export interface SupabaseUrlValidationResult {
   valid: boolean;
@@ -246,6 +264,186 @@ export function getSupabaseClientUrl(): string {
  */
 export function isSupabaseConfigured(): boolean {
   return Boolean(urlValidation.valid && keyValidation.valid);
+}
+
+function isLocalHostname(hostname: string): boolean {
+  const lower = hostname.trim().toLowerCase();
+  return (
+    lower === "localhost" ||
+    lower === "127.0.0.1" ||
+    lower === "0.0.0.0" ||
+    lower === "::1" ||
+    lower.endsWith(".local")
+  );
+}
+
+function normalizeHttpOrigin(rawUrl?: string | null): string | null {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+  const cleaned = stripOuterQuotes(rawUrl);
+  if (!cleaned || /placeholder|my_app_url/i.test(cleaned)) return null;
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the environment-appropriate redirect URL for Supabase Auth confirmation emails.
+ * - Production: always https://resolveexpress.vercel.app (or valid non-localhost HTTPS VITE_SITE_URL)
+ * - Development: actual local browser origin (e.g. http://localhost:3000)
+ */
+export function resolveAuthEmailRedirectUrl(opts?: {
+  isProd?: boolean;
+  windowOrigin?: string | null;
+  windowHostname?: string | null;
+  envSiteUrl?: string | null;
+}): string {
+  const isProd = opts?.isProd ?? IS_PROD_BUILD;
+  const hostname =
+    opts?.windowHostname ??
+    (typeof window !== "undefined" ? window.location?.hostname : null) ??
+    "";
+  const origin =
+    opts?.windowOrigin ??
+    (typeof window !== "undefined" && window.location?.origin !== "null"
+      ? window.location?.origin
+      : null) ??
+    "";
+  const candidateEnv = normalizeHttpOrigin(
+    opts?.envSiteUrl ??
+      (RAW_ENV_VITE_SITE_URL || RAW_ENV_VITE_PUBLIC_SITE_URL || RAW_ENV_VITE_APP_URL)
+  );
+
+  const isOfficialProdHost =
+    hostname.toLowerCase() === "resolveexpress.vercel.app" ||
+    hostname.toLowerCase().endsWith(".vercel.app");
+
+  if (isProd || isOfficialProdHost) {
+    if (candidateEnv) {
+      try {
+        const envParsed = new URL(candidateEnv);
+        if (envParsed.protocol === "https:" && !isLocalHostname(envParsed.hostname)) {
+          return candidateEnv;
+        }
+      } catch {
+        // Fallback to official production domain
+      }
+    }
+    return OFFICIAL_PRODUCTION_URL;
+  }
+
+  const normalizedBrowserOrigin = normalizeHttpOrigin(origin);
+  if (normalizedBrowserOrigin) {
+    return normalizedBrowserOrigin;
+  }
+  if (candidateEnv) {
+    return candidateEnv;
+  }
+  return "http://localhost:3000";
+}
+
+export function getAuthRedirectUrl(path = ""): string {
+  const base = resolveAuthEmailRedirectUrl().replace(/\/+$/, "");
+  const cleanPath = path.trim();
+  if (!cleanPath || cleanPath === "/") return base;
+  return `${base}${cleanPath.startsWith("/") ? cleanPath : `/${cleanPath}`}`;
+}
+
+const VALID_EMAIL_OTP_TYPES: ReadonlySet<string> = new Set([
+  "signup",
+  "invite",
+  "magiclink",
+  "recovery",
+  "email_change",
+  "email",
+]);
+
+export interface AuthCallbackParseResult {
+  isCallback: boolean;
+  isCallbackPath: boolean;
+  code: string | null;
+  tokenHash: string | null;
+  otpType: EmailOtpType | null;
+  accessToken: string | null;
+  refreshToken: string | null;
+  authType: string | null;
+  error: string | null;
+  errorCode: string | null;
+  errorDescription: string | null;
+}
+
+export function parseAuthCallbackFromLocation(loc?: {
+  pathname?: string;
+  search?: string;
+  hash?: string;
+}): AuthCallbackParseResult {
+  const pathname =
+    loc?.pathname ?? (typeof window !== "undefined" ? window.location.pathname : "/");
+  const search =
+    loc?.search ?? (typeof window !== "undefined" ? window.location.search : "");
+  const rawHash =
+    loc?.hash ?? (typeof window !== "undefined" ? window.location.hash : "");
+
+  const searchParams = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const trimmedHash = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
+  const isRouteHash = trimmedHash.startsWith("/");
+  const hashParams = new URLSearchParams(!isRouteHash && trimmedHash.includes("=") ? trimmedHash : "");
+
+  const getParam = (key: string): string | null => {
+    const fromSearch = searchParams.get(key);
+    if (fromSearch && fromSearch.trim()) return fromSearch.trim();
+    const fromHash = hashParams.get(key);
+    if (fromHash && fromHash.trim()) return fromHash.trim();
+    return null;
+  };
+
+  const code = getParam("code");
+  const tokenHash = getParam("token_hash");
+  const rawType = getParam("type");
+  const otpType = rawType && VALID_EMAIL_OTP_TYPES.has(rawType) ? (rawType as EmailOtpType) : null;
+  const accessToken = hashParams.get("access_token")?.trim() || null;
+  const refreshToken = hashParams.get("refresh_token")?.trim() || null;
+  const error = getParam("error");
+  const errorCode = getParam("error_code");
+  const errorDescription = getParam("error_description");
+  const normalizedPath = pathname.replace(/\/+$/, "") || "/";
+  const isCallbackPath =
+    normalizedPath === "/auth/callback" || trimmedHash.startsWith("/auth/callback");
+
+  const isCallback = Boolean(
+    code ||
+      (tokenHash && otpType) ||
+      accessToken ||
+      error ||
+      errorDescription ||
+      isCallbackPath
+  );
+
+  return {
+    isCallback,
+    isCallbackPath,
+    code,
+    tokenHash,
+    otpType,
+    accessToken,
+    refreshToken,
+    authType: rawType,
+    error,
+    errorCode,
+    errorDescription,
+  };
+}
+
+// Capture the initial browser URL callback parameters synchronously BEFORE Supabase Auth
+// asynchronously mutates window.location.hash during detectSessionInUrl initialization.
+const INITIAL_AUTH_CALLBACK_SNAPSHOT: AuthCallbackParseResult | null =
+  typeof window !== "undefined" ? parseAuthCallbackFromLocation() : null;
+
+export function getInitialAuthCallbackSnapshot(): AuthCallbackParseResult | null {
+  return INITIAL_AUTH_CALLBACK_SNAPSHOT;
 }
 
 /**
@@ -1053,7 +1251,7 @@ export async function signInWithSupabase(email: string, pass: string) {
 }
 
 /**
- * Real Supabase sign up with metadata
+ * Real Supabase sign up with metadata and environment-aware emailRedirectTo
  */
 export async function signUpWithSupabase(params: {
   email: string;
@@ -1074,10 +1272,12 @@ export async function signUpWithSupabase(params: {
       error: new Error(diag.error || "Supabase não está configurado."),
     };
   }
+  const emailRedirectTo = getAuthRedirectUrl();
   return await supabase.auth.signUp({
     email: params.email.trim(),
     password: params.pass,
     options: {
+      emailRedirectTo,
       data: {
         full_name: params.fullName.trim(),
         phone: params.phone?.trim() || "",
@@ -1091,6 +1291,260 @@ export async function signUpWithSupabase(params: {
       },
     },
   });
+}
+
+/**
+ * Resends the signup confirmation email using the environment-aware redirect URL.
+ */
+export async function resendSignupConfirmationEmail(email: string) {
+  const diag = getSupabaseConfigDiagnostics();
+  if (!diag.configured) {
+    return {
+      data: null,
+      error: new Error(diag.error || "Supabase não está configurado."),
+    };
+  }
+  const trimmed = email.trim();
+  if (!trimmed || !/^\S+@\S+\.\S+$/.test(trimmed)) {
+    return {
+      data: null,
+      error: new Error("Introduza um endereço de email válido para reenviar a confirmação."),
+    };
+  }
+  return await supabase.auth.resend({
+    type: "signup",
+    email: trimmed,
+    options: {
+      emailRedirectTo: getAuthRedirectUrl(),
+    },
+  });
+}
+
+export interface AuthCallbackCompletionResult {
+  handled: boolean;
+  ok: boolean;
+  session: import("@supabase/supabase-js").Session | null;
+  user: import("@supabase/supabase-js").User | null;
+  authType: string | null;
+  error: string | null;
+}
+
+let inFlightAuthCallbackPromise: Promise<AuthCallbackCompletionResult> | null = null;
+let cachedAuthCallbackResult: AuthCallbackCompletionResult | null = null;
+
+function formatCallbackUrlError(parsed: AuthCallbackParseResult): string {
+  const rawDesc = (parsed.errorDescription || parsed.error || "").replace(/\+/g, " ").trim();
+  const code = (parsed.errorCode || "").toLowerCase();
+  if (code === "otp_expired" || /expired|invalid/i.test(rawDesc)) {
+    return "O link de confirmação expirou ou já foi utilizado. Solicite um novo email de confirmação ou tente iniciar sessão.";
+  }
+  if (/access_denied/i.test(parsed.error || "") && !rawDesc) {
+    return "A confirmação do email foi cancelada ou recusada. Solicite um novo link de confirmação.";
+  }
+  return rawDesc || "Não foi possível validar o link de confirmação de email.";
+}
+
+export function cleanAuthCallbackUrl(targetHashRoute?: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const cleanHash = targetHashRoute
+      ? `#${targetHashRoute.startsWith("/") ? targetHashRoute : `/${targetHashRoute}`}`
+      : window.location.hash.startsWith("#/") && !window.location.hash.startsWith("#/auth/callback")
+      ? window.location.hash
+      : "";
+    window.history.replaceState({}, document.title, `/${cleanHash}`);
+  } catch {
+    // Ignore history API restrictions
+  }
+}
+
+/**
+ * Completes Supabase Auth confirmation callbacks (PKCE ?code=, OTP ?token_hash=&type=,
+ * or implicit #access_token=...) and validates the resulting session via getUser().
+ * Safe against React StrictMode double-invocation and single-use code replay.
+ */
+export async function completeAuthCallbackFromUrl(): Promise<AuthCallbackCompletionResult> {
+  if (cachedAuthCallbackResult) return cachedAuthCallbackResult;
+  if (inFlightAuthCallbackPromise) return inFlightAuthCallbackPromise;
+
+  const liveParsed = typeof window !== "undefined" ? parseAuthCallbackFromLocation() : null;
+  const parsed: AuthCallbackParseResult =
+    liveParsed?.isCallback
+      ? liveParsed
+      : INITIAL_AUTH_CALLBACK_SNAPSHOT || {
+          isCallback: false,
+          isCallbackPath: false,
+          code: null,
+          tokenHash: null,
+          otpType: null,
+          accessToken: null,
+          refreshToken: null,
+          authType: null,
+          error: null,
+          errorCode: null,
+          errorDescription: null,
+        };
+
+  if (!parsed.isCallback) {
+    return {
+      handled: false,
+      ok: true,
+      session: null,
+      user: null,
+      authType: null,
+      error: null,
+    };
+  }
+
+  inFlightAuthCallbackPromise = (async (): Promise<AuthCallbackCompletionResult> => {
+    if (!isSupabaseConfigured()) {
+      return {
+        handled: true,
+        ok: false,
+        session: null,
+        user: null,
+        authType: parsed.authType,
+        error: "Supabase não está configurado para concluir a confirmação de email.",
+      };
+    }
+
+    if (parsed.error || parsed.errorDescription) {
+      return {
+        handled: true,
+        ok: false,
+        session: null,
+        user: null,
+        authType: parsed.authType,
+        error: formatCallbackUrlError(parsed),
+      };
+    }
+
+    try {
+      // 1. Let Supabase finish its built-in detectSessionInUrl / storage initialization first
+      const { data: initialSessData, error: initialSessErr } = await supabase.auth.getSession();
+      let activeSession = initialSessData?.session ?? null;
+
+      if (initialSessErr && !activeSession) {
+        console.warn("[AuthCallback] getSession error during callback:", initialSessErr.message);
+      }
+
+      // 2. PKCE code exchange (only if detectSessionInUrl did not already exchange the code)
+      if (!activeSession && parsed.code) {
+        const { data: exData, error: exErr } = await supabase.auth.exchangeCodeForSession(parsed.code);
+        if (exErr) {
+          return {
+            handled: true,
+            ok: false,
+            session: null,
+            user: null,
+            authType: parsed.authType,
+            error:
+              /expired|invalid/i.test(exErr.message)
+                ? "O link de confirmação expirou ou já foi utilizado. Solicite um novo email de confirmação."
+                : `Erro ao validar código de confirmação: ${exErr.message}`,
+          };
+        }
+        activeSession = exData.session ?? null;
+      }
+
+      // 3. Token-hash OTP verification (for custom email templates using token_hash)
+      if (!activeSession && parsed.tokenHash && parsed.otpType) {
+        const { data: otpData, error: otpErr } = await supabase.auth.verifyOtp({
+          token_hash: parsed.tokenHash,
+          type: parsed.otpType,
+        });
+        if (otpErr) {
+          return {
+            handled: true,
+            ok: false,
+            session: null,
+            user: null,
+            authType: parsed.authType,
+            error:
+              /expired|invalid/i.test(otpErr.message)
+                ? "O link de confirmação expirou ou já foi utilizado. Solicite um novo email de confirmação."
+                : `Erro ao confirmar token de verificação: ${otpErr.message}`,
+          };
+        }
+        activeSession = otpData.session ?? null;
+      }
+
+      // 4. Implicit hash tokens fallback (if detectSessionInUrl didn't persist them yet)
+      if (!activeSession && parsed.accessToken && parsed.refreshToken) {
+        const { data: setSessData, error: setSessErr } = await supabase.auth.setSession({
+          access_token: parsed.accessToken,
+          refresh_token: parsed.refreshToken,
+        });
+        if (setSessErr) {
+          return {
+            handled: true,
+            ok: false,
+            session: null,
+            user: null,
+            authType: parsed.authType,
+            error: `Erro ao iniciar sessão após confirmação: ${setSessErr.message}`,
+          };
+        }
+        activeSession = setSessData.session ?? null;
+      }
+
+      // 5. Server-side JWT / user validation via Supabase Auth
+      if (!activeSession) {
+        const { data: postSess } = await supabase.auth.getSession();
+        activeSession = postSess?.session ?? null;
+      }
+
+      if (!activeSession) {
+        return {
+          handled: true,
+          ok: false,
+          session: null,
+          user: null,
+          authType: parsed.authType,
+          error:
+            "Confirmação processada, mas nenhuma sessão ativa foi recebida. Inicie sessão com o seu email e palavra-passe.",
+        };
+      }
+
+      const { data: userData, error: userErr } = await supabase.auth.getUser();
+      if (userErr || !userData?.user) {
+        return {
+          handled: true,
+          ok: false,
+          session: null,
+          user: null,
+          authType: parsed.authType,
+          error: "A sessão de confirmação é inválida ou expirou. Tente iniciar sessão novamente.",
+        };
+      }
+
+      return {
+        handled: true,
+        ok: true,
+        session: activeSession,
+        user: userData.user,
+        authType: parsed.authType,
+        error: null,
+      };
+    } catch (err: any) {
+      return {
+        handled: true,
+        ok: false,
+        session: null,
+        user: null,
+        authType: parsed.authType,
+        error: err?.message || "Erro inesperado ao confirmar a sua conta.",
+      };
+    }
+  })();
+
+  try {
+    const result = await inFlightAuthCallbackPromise;
+    cachedAuthCallbackResult = result;
+    return result;
+  } finally {
+    inFlightAuthCallbackPromise = null;
+  }
 }
 
 /**

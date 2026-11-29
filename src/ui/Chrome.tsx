@@ -16,15 +16,15 @@ export const Wordmark = ({ light }: { light?: boolean }) => {
     <button
       type="button"
       onClick={() => go("/")}
-      className="flex items-center gap-2 text-left group transition-transform active:scale-95 cursor-pointer"
+      className="flex items-center gap-2 text-left group transition-transform active:scale-95 cursor-pointer shrink-0"
       aria-label="Resolve Express, início"
     >
       <img
         src={logoSrc}
         alt="RESOLVE EXPRESS"
         className={
-          "h-10 sm:h-12 w-auto max-w-[210px] sm:max-w-[260px] object-contain transition-opacity group-hover:opacity-95 " +
-          (light ? "bg-white px-2.5 py-1.5 rounded-xl shadow-xs" : "")
+          "h-9 sm:h-11 w-auto max-w-[155px] sm:max-w-[185px] object-contain transition-opacity group-hover:opacity-95 " +
+          (light ? "bg-white px-2.5 py-1 rounded-xl shadow-xs" : "")
         }
       />
     </button>
@@ -173,10 +173,12 @@ export function ProfileMenu({ onNav }: { onNav?: (path: string) => void }) {
 
   if (!user) return null;
 
+  const firstName = user.name?.trim().split(/\s+/)[0] || "Perfil";
+
   return (
     <div
       ref={menuRef}
-      className="relative"
+      className="relative shrink-0"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
@@ -186,26 +188,24 @@ export function ProfileMenu({ onNav }: { onNav?: (path: string) => void }) {
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-label="Menu de perfil do utilizador"
-        className="flex items-center gap-1.5 rounded-full p-0.5 transition hover:opacity-95 cursor-pointer focus:outline-none"
+        className="flex items-center gap-2 rounded-full bg-white/15 pl-1 pr-2.5 py-1 text-white border border-white/30 transition hover:bg-white hover:text-primary cursor-pointer focus:outline-none whitespace-nowrap shrink-0"
       >
         <div
           className={
-            "relative flex size-10 items-center justify-center rounded-full border-2 border-white transition-all shadow-sm " +
-            (user
-              ? user.role === "CUSTOMER"
-                ? "bg-primary text-white"
-                : user.role === "EMPLOYEE"
-                ? "bg-blue-700 text-white"
-                : user.role === "PARTNER" || user.role === "BUSINESS_PARTNER"
-                ? "bg-amber-700 text-white"
-                : user.role === "PROFESSIONAL"
-                ? "bg-emerald-700 text-white"
-                : user.role === "OPERATIONS"
-                ? "bg-sky-700 text-white"
-                : user.role === "CUSTOMER_SUPPORT"
-                ? "bg-teal-700 text-white"
-                : "bg-red-700 text-white"
-              : "bg-white/20 text-white")
+            "relative flex size-8 items-center justify-center rounded-full border border-white/80 transition-all shadow-xs shrink-0 " +
+            (user.role === "CUSTOMER"
+              ? "bg-primary text-white"
+              : user.role === "EMPLOYEE"
+              ? "bg-blue-700 text-white"
+              : user.role === "PARTNER" || user.role === "BUSINESS_PARTNER"
+              ? "bg-amber-700 text-white"
+              : user.role === "PROFESSIONAL"
+              ? "bg-emerald-700 text-white"
+              : user.role === "OPERATIONS"
+              ? "bg-sky-700 text-white"
+              : user.role === "CUSTOMER_SUPPORT"
+              ? "bg-teal-700 text-white"
+              : "bg-red-700 text-white")
           }
         >
           {user?.avatar && typeof user.avatar === "string" && user.avatar.trim() ? (
@@ -214,17 +214,14 @@ export function ProfileMenu({ onNav }: { onNav?: (path: string) => void }) {
               alt={user.name || "Utilizador"}
               className="size-full rounded-full object-cover"
             />
-          ) : user ? (
-            <span className="text-xs font-black tracking-tight">{initials}</span>
           ) : (
-            <Icon name="User" className="size-5 text-primary" />
-          )}
-
-          {/* Indicador de estado ativo */}
-          {user && (
-            <span className="absolute bottom-0 right-0 size-2.5 rounded-full bg-ok border-2 border-paper" />
+            <span className="text-[11px] font-black tracking-tight">{initials}</span>
           )}
         </div>
+        <span className="hidden sm:inline text-xs font-bold max-w-[96px] truncate">
+          {firstName}
+        </span>
+        <Icon name="ChevronDown" className="size-3.5 opacity-80 shrink-0" />
       </button>
 
       {/* Menu Suspenso */}
@@ -415,19 +412,21 @@ export function ProfileMenu({ onNav }: { onNav?: (path: string) => void }) {
 
 export function Header({
   route,
-  onOpenAI,
 }: {
   route: string;
-  onOpenAI?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
   const [store, setStore] = useStore();
   const { signOut } = useAuth();
   const { t } = useI18n();
   const isAdmin = store.currentUser?.role === "ADMIN" || store.currentUser?.role === "SUPER_ADMIN";
   const support = getSupportContactInfo(store);
+  const cartTotalCount = store.cart.reduce((s, i) => s + i.quantity, 0);
+  const supportHoursText = [support.days, support.hours].filter(Boolean).join(" · ");
 
-  const navItems: [string, string][] = [
+  const primaryNavItems: [string, string][] = [
     [t("nav_home"), "/"],
     [t("nav_services"), "/servicos"],
     [t("nav_praca"), "/praca"],
@@ -435,6 +434,9 @@ export function Header({
     [t("nav_intermediary"), "/intermediario"],
     [t("nav_products"), "/produtos"],
     [t("nav_plans"), "/planos"],
+  ];
+
+  const secondaryNavItems: [string, string][] = [
     [t("nav_how_it_works"), "/#como"],
     [t("nav_be_partner"), "/parceiro"],
     [t("nav_companies"), "/empresas"],
@@ -442,8 +444,21 @@ export function Header({
     [t("nav_contacts"), "/contactos"],
   ];
 
+  const navItems: [string, string][] = [...primaryNavItems, ...secondaryNavItems];
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
   const nav = (path: string) => {
     setOpen(false);
+    setMoreOpen(false);
     if (path === "/#como") {
       if (route !== "/") go("/");
       setTimeout(
@@ -458,16 +473,19 @@ export function Header({
   const active = (path: string) =>
     path === "/" ? route === "/" : route.startsWith(path) && path !== "/#como";
 
+  const secondaryActive = secondaryNavItems.some(([, path]) => active(path));
+
   return (
-    <header className="sticky top-0 z-40 shadow-md w-full overflow-x-clip bg-action">
-      {/* Upper micro-bar: Cor azul do sistema */}
+    <header className="sticky top-0 z-40 shadow-md w-full bg-action">
+      {/* Upper micro-bar: Cor azul do sistema (100% largura) */}
       <div className="border-b border-white/10 bg-primary text-white text-xs w-full">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 py-1.5">
-          <div className="flex items-center gap-3">
-            <span className="font-semibold text-white/90 hidden sm:inline">
-              🇦🇴 Angola
+        <div className="flex w-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 xl:px-10 py-1.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="hidden sm:inline-flex items-center gap-1.5 font-semibold text-white/90 shrink-0">
+              <Icon name="Globe" className="size-3.5 text-action" />
+              Angola
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               <span className="text-white/70">{t("nav_currency")}</span>
               <select
                 aria-label={t("nav_currency")}
@@ -482,7 +500,7 @@ export function Header({
                 <option value="EUR" className="text-primary bg-white font-medium">EUR (€)</option>
               </select>
             </div>
-            <div className="flex items-center gap-1 border-l border-white/20 pl-3">
+            <div className="flex items-center gap-1 border-l border-white/20 pl-3 shrink-0">
               <span className="text-white/70">{t("nav_language")}</span>
               <select
                 aria-label={t("nav_language")}
@@ -500,99 +518,118 @@ export function Header({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-white/80 font-medium">
-            <span className="hidden sm:inline">
-              {t("nav_support")}{" "}
-              <a href={`tel:${support.phone.replace(/[^\d+]/g, "")}`} className="text-white font-bold hover:underline">
-                {support.phone}
-              </a>
-            </span>
-            <span className="hidden md:inline border-l border-white/20 pl-3">
-              {t("nav_hours")}{" "}
-              <strong className="text-white font-bold">
-                {support.days} · {support.hours}
-              </strong>
-            </span>
-            <span className="hidden xl:inline border-l border-white/20 pl-3">
-              <a href={`mailto:${support.email}`} className="text-white/95 font-semibold hover:underline">
-                {support.email}
-              </a>
-            </span>
+          <div className="flex items-center gap-3 text-xs text-white/80 font-medium shrink-0">
+            {support.phone && (
+              <span className="hidden sm:inline whitespace-nowrap">
+                {t("nav_support")}{" "}
+                <a href={`tel:${support.phone.replace(/[^\d+]/g, "")}`} className="text-white font-bold hover:underline">
+                  {support.phone}
+                </a>
+              </span>
+            )}
+            {supportHoursText && (
+              <span className="hidden md:inline border-l border-white/20 pl-3 whitespace-nowrap">
+                {t("nav_hours")}{" "}
+                <strong className="text-white font-bold">{supportHoursText}</strong>
+              </span>
+            )}
+            {support.email && (
+              <span className="hidden xl:inline border-l border-white/20 pl-3 whitespace-nowrap">
+                <a href={`mailto:${support.email}`} className="text-white/95 font-semibold hover:underline">
+                  {support.email}
+                </a>
+              </span>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Main Header: Cor laranja do sistema */}
+      {/* Main Header: Cor laranja do sistema (3 zonas equilibradas sem corte à direita) */}
       <div className="bg-action text-white shadow-sm w-full">
-        <div className="mx-auto flex h-16 sm:h-20 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 max-w-7xl">
-          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+        <div className="flex h-16 sm:h-[72px] w-full items-center justify-between gap-3 sm:gap-5 px-4 sm:px-6 lg:px-8 xl:px-10">
+          {/* Zona 1: Marca */}
+          <div className="flex items-center shrink-0">
             <Wordmark light />
           </div>
 
-          <nav className="hidden xl:flex items-center gap-1">
-            {navItems.map(([label, path]) => (
+          {/* Zona 2: Navegação Desktop (sem overflow que empurre Carrinho/Perfil para fora) */}
+          <nav className="hidden xl:flex flex-1 min-w-0 items-center justify-center gap-1 2xl:gap-1.5">
+            {primaryNavItems.map(([label, path]) => (
               <button
                 key={path}
                 type="button"
                 onClick={() => nav(path)}
                 className={
-                  "rounded-full px-2.5 py-1 2xl:px-3 2xl:py-1.5 text-xs 2xl:text-sm font-bold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 " +
+                  "rounded-lg px-2.5 py-1.5 2xl:px-3 text-[13px] 2xl:text-sm font-bold whitespace-nowrap shrink-0 transition cursor-pointer flex items-center gap-1.5 " +
                   (active(path)
                     ? "bg-white text-action shadow-xs"
                     : "text-white/95 hover:text-white hover:bg-white/15")
                 }
               >
                 <span>{label}</span>
-                {path === "/praca" && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider transition ${
-                      active(path)
-                        ? "bg-action text-white"
-                        : "bg-white text-action shadow-2xs"
-                    }`}
-                  >
-                    Marketplace
-                  </span>
-                )}
               </button>
             ))}
-          </nav>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            {/* Resolve AI Header Button */}
-            {onOpenAI && (
+            {/* Dropdown Mais para links institucionais mantendo o header limpo em 100% zoom */}
+            <div ref={moreRef} className="relative shrink-0">
               <button
                 type="button"
-                onClick={onOpenAI}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white hover:text-action border border-white/30 backdrop-blur-xs shrink-0 cursor-pointer"
-                title="Abrir assistente Resolve AI"
+                onClick={() => setMoreOpen((v) => !v)}
+                aria-expanded={moreOpen}
+                className={
+                  "rounded-lg px-2.5 py-1.5 2xl:px-3 text-[13px] 2xl:text-sm font-bold whitespace-nowrap shrink-0 transition cursor-pointer inline-flex items-center gap-1 " +
+                  (secondaryActive || moreOpen
+                    ? "bg-white text-action shadow-xs"
+                    : "text-white/95 hover:text-white hover:bg-white/15")
+                }
               >
-                <Icon name="Sparkles" className="size-3.5 text-white" />
-                <span className="hidden sm:inline">Resolve AI</span>
+                <span>Mais</span>
+                <Icon name="ChevronDown" className="size-3.5" />
               </button>
-            )}
 
-            {/* Shopping Cart button with counter badge */}
+              {moreOpen && (
+                <div className="absolute right-0 top-full mt-2 z-50 w-56 rounded-xl border border-border bg-paper p-2 shadow-2xl text-left">
+                  {secondaryNavItems.map(([label, path]) => (
+                    <button
+                      key={path}
+                      type="button"
+                      onClick={() => nav(path)}
+                      className={
+                        "flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-bold transition cursor-pointer text-left " +
+                        (active(path)
+                          ? "bg-action/10 text-action"
+                          : "text-primary hover:bg-mist hover:text-action")
+                      }
+                    >
+                      <span>{label}</span>
+                      <Icon name="ArrowRight" className="size-3.5 opacity-60" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </nav>
+
+          {/* Zona 3: Ações Fixas à Direita (Carrinho + Perfil/Entrar sempre visíveis) */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {/* Carrinho */}
             <button
               type="button"
               onClick={() => nav("/produtos")}
-              className="relative inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white hover:text-action border border-white/30 backdrop-blur-xs shrink-0 cursor-pointer"
+              className="relative inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs sm:text-sm font-bold text-white transition hover:bg-white hover:text-action border border-white/30 whitespace-nowrap shrink-0 cursor-pointer"
               title="Ver catálogo de produtos e carrinho"
+              aria-label={t("nav_cart")}
             >
-              <Icon name="ShoppingCart" className="size-3.5 text-white" />
-              <span className="hidden md:inline">{t("nav_cart")}</span>
-              {store.cart.length > 0 && (
-                <span className="flex size-4 items-center justify-center rounded-full bg-white text-[10px] font-black text-action">
-                  {store.cart.reduce((s, i) => s + i.quantity, 0)}
+              <Icon name="ShoppingCart" className="size-4 shrink-0" />
+              <span className="hidden sm:inline">{t("nav_cart")}</span>
+              {cartTotalCount > 0 && (
+                <span className="flex min-w-5 h-5 px-1 items-center justify-center rounded-full bg-white text-[11px] font-black text-action tabular-nums">
+                  {cartTotalCount}
                 </span>
               )}
             </button>
 
-            <div className="hidden 2xl:block w-36 shrink-0">
-              <LocationPicker compact />
-            </div>
-
-            {/* Botão de Perfil (se autenticado) ou Entrar (se deslogado) */}
+            {/* Botão de Perfil (autenticado) ou Acesso/Perfil (deslogado) */}
             <div className="shrink-0">
               {store.currentUser ? (
                 <ProfileMenu onNav={nav} />
@@ -600,9 +637,10 @@ export function Header({
                 <button
                   type="button"
                   onClick={() => nav("/entrar")}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-xs sm:text-sm font-bold text-white hover:bg-white hover:text-action transition cursor-pointer border border-white/30 whitespace-nowrap"
+                  aria-label="Perfil e Iniciar Sessão"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white text-action px-3.5 py-1.5 text-xs sm:text-sm font-extrabold shadow-xs hover:brightness-95 transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Icon name="LogIn" className="size-4" />
+                  <Icon name="User" className="size-4 shrink-0" />
                   <span>{t("nav_login")}</span>
                 </button>
               )}
@@ -740,8 +778,8 @@ export function Footer() {
   const support = getSupportContactInfo(store);
   const colCls = "flex flex-col gap-2 text-sm text-white/70";
   return (
-    <footer className="bg-ink text-white">
-      <div className="mx-auto grid max-w-6xl gap-12 px-4 pt-16 pb-28 @3xl:grid-cols-[1.4fr_1fr_1fr_1fr] @3xl:px-8">
+    <footer className="bg-ink text-white w-full">
+      <div className="grid w-full gap-12 px-4 pt-16 pb-28 sm:px-6 lg:px-8 xl:px-10 @3xl:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="flex flex-col gap-4">
           <Wordmark light />
           <p className="max-w-xs font-display text-2xl leading-tight font-bold">

@@ -375,7 +375,7 @@ export function Booking({ id }: { id: string }) {
   }
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 @3xl:px-8 @5xl:grid-cols-[1fr_340px] @5xl:py-12">
+    <div className="grid w-full gap-8 px-4 py-8 sm:px-6 lg:px-8 xl:px-10 @5xl:grid-cols-[1fr_360px] @5xl:py-12">
       <div className="min-w-0">
         <button
           type="button"

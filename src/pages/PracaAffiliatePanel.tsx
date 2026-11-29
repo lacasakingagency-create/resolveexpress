@@ -228,8 +228,8 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-20">
       {/* Header do Painel */}
-      <div className="bg-gradient-to-r from-primary via-slate-900 to-[#12365A] text-white pt-6 pb-12 px-4 sm:px-6 lg:px-8 border-b border-white/10">
-        <div className="mx-auto max-w-7xl">
+      <div className="bg-gradient-to-r from-primary via-slate-900 to-[#12365A] text-white pt-6 pb-12 px-4 sm:px-6 lg:px-8 xl:px-10 border-b border-white/10">
+        <div className="w-full">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div className="size-14 rounded-2xl bg-action text-white grid place-items-center shadow-lg font-black text-xl">
@@ -273,8 +273,8 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
       </div>
 
       {/* Tabs de Navegação */}
-      <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-16 z-20 shadow-xs">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-[93px] sm:top-[101px] z-20 shadow-xs">
+        <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10">
           <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto py-2.5 no-scrollbar text-xs font-bold">
             <button
               type="button"
@@ -345,7 +345,7 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
       </div>
 
       {/* Conteúdo da Tab */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+      <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
         {/* TAB 1: VISÃO GERAL */}
         {tab === "overview" && (
           <div className="space-y-8">

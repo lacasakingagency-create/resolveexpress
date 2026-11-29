@@ -180,7 +180,7 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 @3xl:px-8">
+    <div className="w-full px-4 py-8 sm:px-6 lg:px-8 xl:px-10">
       {portalError && (
         <div className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
           <div className="flex items-center gap-2">
