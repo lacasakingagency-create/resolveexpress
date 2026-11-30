@@ -108,6 +108,10 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
     const resolutionRate =
       list.length > 0 ? `${Math.round((resolvedToday / list.length) * 100)}%` : "—";
 
+    const respondedCount = list.filter(
+      (t) => Boolean(t.response || (t.messages && t.messages.length > 1))
+    ).length;
+
     return {
       openTickets,
       awaitingCustomer,
@@ -115,10 +119,8 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
       forwardedAdmin,
       resolvedToday,
       complaints,
-      avgResponseTime: list.some((t) => Boolean(t.response || (t.messages && t.messages.length > 1)))
-        ? "Ativo"
-        : "—",
-      csatRate: resolutionRate,
+      respondedCount,
+      resolutionRate,
     };
   }, [store.supportTickets]);
 
@@ -452,19 +454,21 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-md p-3.5">
-              <span className="text-[11px] font-bold text-slate-400 block">1ª Resposta Média</span>
+              <span className="text-[11px] font-bold text-slate-400 block">Tickets Respondidos</span>
               <p className="font-display text-xl sm:text-2xl font-black text-emerald-400 mt-1">
-                {metrics.avgResponseTime}
+                {metrics.respondedCount}
               </p>
-              <span className="text-[10px] text-slate-400">Meta: abaixo de 20 min</span>
+              <span className="text-[10px] text-slate-400">Com resposta registada</span>
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-md p-3.5">
-              <span className="text-[11px] font-bold text-slate-400 block">Índice Satisfação (CSAT)</span>
+              <span className="text-[11px] font-bold text-slate-400 block">Taxa de Resolução</span>
               <p className="font-display text-xl sm:text-2xl font-black text-emerald-400 mt-1">
-                {metrics.csatRate}
+                {metrics.resolutionRate}
               </p>
-              <span className="text-[10px] text-slate-400">Avaliações positivas</span>
+              <span className="text-[10px] text-slate-400">
+                {metrics.resolvedToday} resolvidos / encerrados
+              </span>
             </div>
           </div>
         </div>

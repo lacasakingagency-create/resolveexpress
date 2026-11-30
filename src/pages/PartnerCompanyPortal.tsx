@@ -321,7 +321,11 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
                 <p className="mt-2 font-display text-2xl font-black text-ok">
                   {formatCurrency(store.partnerWallet.balanceAOA, store.currency)}
                 </p>
-                <p className="text-xs text-muted-foreground mt-1">Após comissão de 15%</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {Number(store.partnerWallet?.commissionRate || 0) > 0
+                    ? `Após comissão de ${store.partnerWallet.commissionRate}%`
+                    : "Conforme regra configurada"}
+                </p>
               </div>
 
               <div className="rounded-[var(--radius)] border border-border bg-paper p-5">

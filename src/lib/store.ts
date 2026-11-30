@@ -191,6 +191,9 @@ export interface ProductOrderRecord {
   affiliateCommissionAOA?: number;
   platformCommissionAOA?: number;
   sellerNetAOA?: number;
+  commissionRateApplied?: number | null;
+  requiresCommissionReview?: boolean;
+  commissionBreakdown?: any[];
 }
 
 export interface PartnerCompanyRecord {
@@ -562,7 +565,7 @@ const initial: StoreState = {
   partnerWallet: {
     balanceAOA: 0,
     pendingPayoutAOA: 0,
-    commissionRate: 15,
+    commissionRate: 0,
     payoutHistory: [],
   },
 

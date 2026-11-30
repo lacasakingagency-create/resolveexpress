@@ -17,6 +17,7 @@ import {
   updateSupabaseBookingStatus,
   updateSupabaseOrderStatus,
 } from "../lib/supabase";
+import { useAdminOperationalData } from "../lib/useAdminOperationalData";
 
 const BOOKING_TRANSITIONS: Record<BookingRecord["status"], Array<BookingRecord["status"]>> = {
   Recebido: ["Confirmado", "Em curso", "Cancelado"],
@@ -40,6 +41,16 @@ const ORDER_TRANSITIONS: Record<
 
 export function OperationsPanel({ initialTab }: { initialTab?: string }) {
   const [store] = useStore();
+  const {
+    loading: opsLoading,
+    error: opsError,
+    snapshot: opsSnapshot,
+    refresh: refreshOpsData,
+  } = useAdminOperationalData({ includeFinancials: false });
+
+  const liveBookings = opsSnapshot ? opsSnapshot.bookings : store.bookings || [];
+  const liveOrders = opsSnapshot ? opsSnapshot.productOrders : store.productOrders || [];
+
   const [activeTab, setActiveTab] = useState<
     "visao" | "servicos" | "logistica" | "praca" | "importacoes" | "intermediario" | "ocorrencias"
   >(
@@ -125,18 +136,18 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
     };
   }, [store.employees, store.applications, store.registeredPartners]);
 
-  // KPI Calculations
+  // KPI Calculations (from live Supabase tables + shared occurrences)
   const metrics = useMemo(() => {
-    const pendingBookings = store.bookings.filter(
+    const pendingBookings = liveBookings.filter(
       (b) => b.status === "Recebido" || b.status === "Confirmado"
     ).length;
-    const inProgressBookings = store.bookings.filter((b) => b.status === "Em curso").length;
-    const completedBookings = store.bookings.filter((b) => b.status === "Concluído").length;
+    const inProgressBookings = liveBookings.filter((b) => b.status === "Em curso").length;
+    const completedBookings = liveBookings.filter((b) => b.status === "Concluído").length;
 
-    const pendingOrders = store.productOrders.filter(
+    const pendingOrders = liveOrders.filter(
       (o) => o.orderStatus === "Recebida" || o.orderStatus === "Confirmada" || o.orderStatus === "Em preparação"
     ).length;
-    const deliveringOrders = store.productOrders.filter((o) => o.orderStatus === "A caminho").length;
+    const deliveringOrders = liveOrders.filter((o) => o.orderStatus === "A caminho").length;
 
     const openOccurrences = (store.operationalOccurrences || []).filter(
       (o) => o.status === "ABERTA" || o.status === "EM_RESOLUCAO"
@@ -147,7 +158,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
       (l) => l.verifiedBadge || l.status === "PUBLICADO"
     ).length;
 
-    const totalDone = completedBookings + store.productOrders.filter((o) => o.orderStatus === "Entregue").length;
+    const totalDone = completedBookings + liveOrders.filter((o) => o.orderStatus === "Entregue").length;
     const delayOccs = (store.operationalOccurrences || []).filter(
       (o) => o.type === "ATRASO_ENTREGA"
     ).length;
@@ -169,8 +180,8 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
       punctualityRate,
     };
   }, [
-    store.bookings,
-    store.productOrders,
+    liveBookings,
+    liveOrders,
     store.operationalOccurrences,
     store.importQuotes,
     store.intermediaryListings,
@@ -183,7 +194,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
     newStatus: BookingRecord["status"],
     note?: string
   ) => {
-    const current = store.bookings.find((b) => b.id === bookingId);
+    const current = liveBookings.find((b) => b.id === bookingId);
     if (!current || current.status === newStatus) return;
 
     const allowed = BOOKING_TRANSITIONS[current.status] || [];
@@ -206,6 +217,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
         );
         return;
       }
+      await refreshOpsData();
     }
 
     const res = await saveAdminStateAsync(
@@ -242,7 +254,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
     orderId: string,
     newStatus: ProductOrderRecord["orderStatus"]
   ) => {
-    const current = store.productOrders.find((o) => o.id === orderId);
+    const current = liveOrders.find((o) => o.id === orderId);
     if (!current || current.orderStatus === newStatus) return;
 
     const allowed = ORDER_TRANSITIONS[current.orderStatus] || [];
@@ -265,6 +277,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
         );
         return;
       }
+      await refreshOpsData();
     }
 
     const res = await saveAdminStateAsync(
@@ -291,7 +304,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
     setIsSaving(true);
 
     if (assignModal.targetType === "BOOKING") {
-      const currentBooking = store.bookings.find((b) => b.id === assignModal.id);
+      const currentBooking = liveBookings.find((b) => b.id === assignModal.id);
       const nextStatus =
         currentBooking?.status === "Recebido" ? "Confirmado" : currentBooking?.status;
 
@@ -647,6 +660,22 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
 
       {/* Conteúdo Dinâmico por Aba */}
       <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 mt-6">
+        {opsError && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
+            <div className="flex items-center gap-2">
+              <Icon name="AlertTriangle" className="size-4 shrink-0 text-red-600" />
+              <span>Erro ao consultar dados operacionais reais no Supabase: {opsError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => refreshOpsData()}
+              className="rounded-lg bg-red-600 px-3 py-1 text-white font-bold hover:bg-red-700 cursor-pointer"
+            >
+              Recarregar
+            </button>
+          </div>
+        )}
+
         {/* ================= ABA 1: VISÃO GERAL & SLA ================= */}
         {activeTab === "visao" && (
           <div className="space-y-6">
@@ -662,11 +691,23 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                       <h3 className="font-display text-base font-bold text-primary dark:text-white">
                         Zonas Operacionais no Huambo
                       </h3>
-                      <p className="text-xs text-muted-foreground">Estado do tráfego e distribuição de estafetas em tempo real</p>
+                      <p className="text-xs text-muted-foreground">Estado operacional baseado em ocorrências e registos reais</p>
                     </div>
                   </div>
-                  <span className="rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold px-3 py-1">
-                    Rede 100% Operacional
+                  <span
+                    className={`rounded-full text-[11px] font-bold px-3 py-1 ${
+                      opsLoading
+                        ? "bg-slate-100 text-slate-600"
+                        : metrics.openOccurrences > 0
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-emerald-100 text-emerald-800"
+                    }`}
+                  >
+                    {opsLoading
+                      ? "A sincronizar..."
+                      : metrics.openOccurrences > 0
+                      ? `${metrics.openOccurrences} ocorrência(s) em aberto`
+                      : "Sem ocorrências abertas"}
                   </span>
                 </div>
 
@@ -824,7 +865,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-2">
-                {store.bookings
+                {liveBookings
                   .filter(
                     (b) =>
                       !searchQuery ||
@@ -944,7 +985,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-2">
-                {store.productOrders.map((ord) => (
+                {liveOrders.map((ord) => (
                   <div key={ord.id} className="py-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -1058,7 +1099,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {store.sellers.map((s) => {
-                  const sellerOrderCount = store.productOrders.filter(
+                  const sellerOrderCount = liveOrders.filter(
                     (o) => o.sellerIds?.includes(s.id) || o.sellerNames?.includes(s.storeName)
                   ).length;
                   return (

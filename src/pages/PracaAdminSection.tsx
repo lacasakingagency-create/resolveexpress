@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Icon } from "../ui/kit";
-import { useStore, kz, saveAdminStateAsync } from "../lib/store";
+import { useStore, kz, saveAdminStateAsync, type ProductOrderRecord } from "../lib/store";
+import { computePracaMetrics } from "../lib/adminMetrics";
 import {
   PRODUCT_CATEGORIES,
   PracaCategory,
@@ -16,7 +17,21 @@ import {
 import { buildAssetReference, type AssetReference } from "../lib/supabase/storage";
 import { ImageUploader } from "../ui/ImageUploader";
 
-export function PracaAdminSection() {
+export interface PracaAdminSectionProps {
+  liveProductOrders?: ProductOrderRecord[];
+  liveProducts?: Product[];
+  supabaseLoading?: boolean;
+  supabaseError?: string | null;
+  onRefreshSupabase?: () => void;
+}
+
+export function PracaAdminSection({
+  liveProductOrders,
+  liveProducts,
+  supabaseLoading,
+  supabaseError,
+  onRefreshSupabase,
+}: PracaAdminSectionProps = {}) {
   const [store] = useStore();
   const [subTab, setSubTab] = useState<
     | "overview"
@@ -111,40 +126,24 @@ export function PracaAdminSection() {
     });
   }, [store.pracaSettings]);
 
-  // Calculate Marketplace GMV and Commissions
-  const marketplaceOrders = (store.productOrders || []).filter(
-    (o) => o.sellerId || o.affiliateCode || o.items?.some((it) => it.product.isPraca)
-  );
+  const effectiveOrders = liveProductOrders ?? store.productOrders ?? [];
+  const effectiveProducts =
+    liveProducts && liveProducts.length > 0 ? liveProducts : store.products || [];
 
-  const totalGMV = marketplaceOrders
-    .filter((o) => o.orderStatus !== "Cancelada")
-    .reduce((sum, o) => sum + o.totalAOA, 0);
-
-  const totalPlatformCommissions = marketplaceOrders
-    .filter((o) => o.orderStatus !== "Cancelada")
-    .reduce((sum, o) => sum + (o.platformCommissionAOA || o.totalAOA * 0.1), 0);
-
-  const totalAffiliateCommissions = marketplaceOrders
-    .filter((o) => o.orderStatus !== "Cancelada")
-    .reduce((sum, o) => sum + (o.affiliateCommissionAOA || 0), 0);
-
-  const totalSellerNet = marketplaceOrders
-    .filter((o) => o.orderStatus !== "Cancelada")
-    .reduce(
-      (sum, o) =>
-        sum +
-        (o.sellerNetAOA ||
-          o.totalAOA -
-            (o.platformCommissionAOA || o.totalAOA * 0.1) -
-            (o.affiliateCommissionAOA || 0)),
-      0
-    );
+  const {
+    marketplaceOrders,
+    totalGMV,
+    totalPlatformCommissions,
+    totalAffiliateCommissions,
+    totalSellerNet,
+    ordersNeedingCommissionReview,
+  } = computePracaMetrics(effectiveOrders, store.sellers || [], effectiveProducts);
 
   const pendingSellers = (store.sellers || []).filter(
     (s) => s.status === "EM_ANALISE" || s.status === "REGISTO_INICIADO"
   );
 
-  const pracaProducts = (store.products || []).filter(
+  const pracaProducts = effectiveProducts.filter(
     (p) => p.isPraca || p.sellerType === "PRACA_SELLER"
   );
 
@@ -698,7 +697,7 @@ export function PracaAdminSection() {
   };
 
   const handleDeletePracaProduct = async (prod: Product) => {
-    const hasOrders = (store.productOrders || []).some((ord) =>
+    const hasOrders = effectiveOrders.some((ord) =>
       ord.items?.some((it) => it.product?.id === prod.id)
     );
     if (hasOrders) {
@@ -834,6 +833,24 @@ export function PracaAdminSection() {
         </div>
       )}
 
+      {supabaseError && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
+          <div className="flex items-center gap-2">
+            <Icon name="AlertTriangle" className="size-4 shrink-0 text-red-600" />
+            <span>Erro ao sincronizar encomendas reais da Praça: {supabaseError}</span>
+          </div>
+          {onRefreshSupabase && (
+            <button
+              type="button"
+              onClick={onRefreshSupabase}
+              className="rounded-lg bg-red-600 px-3 py-1 text-white font-bold hover:bg-red-700 cursor-pointer"
+            >
+              Tentar Novamente
+            </button>
+          )}
+        </div>
+      )}
+
       {/* SUB-TAB: OVERVIEW */}
       {subTab === "overview" && (
         <div className="space-y-6">
@@ -842,7 +859,9 @@ export function PracaAdminSection() {
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 Volume Bruto (GMV)
               </span>
-              <p className="mt-2 text-2xl font-black text-slate-900">{kz(totalGMV)}</p>
+              <p className="mt-2 text-2xl font-black text-slate-900">
+                {supabaseLoading ? "..." : kz(totalGMV)}
+              </p>
               <p className="mt-1 text-xs text-slate-500">{marketplaceOrders.length} encomendas</p>
             </div>
 
@@ -850,15 +869,23 @@ export function PracaAdminSection() {
               <span className="text-[11px] font-bold uppercase tracking-wider text-orange-700">
                 Comissão Resolve Express
               </span>
-              <p className="mt-2 text-2xl font-black text-[#E6540F]">{kz(totalPlatformCommissions)}</p>
-              <p className="mt-1 text-xs text-orange-600">Receita líquida da plataforma</p>
+              <p className="mt-2 text-2xl font-black text-[#E6540F]">
+                {supabaseLoading ? "..." : kz(totalPlatformCommissions)}
+              </p>
+              <p className="mt-1 text-xs text-orange-600">
+                {ordersNeedingCommissionReview > 0
+                  ? `${ordersNeedingCommissionReview} pedido(s) requerem revisão de comissão`
+                  : "Comissões reais registadas"}
+              </p>
             </div>
 
             <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-5 shadow-xs">
               <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
                 Comissões de Afiliados
               </span>
-              <p className="mt-2 text-2xl font-black text-blue-900">{kz(totalAffiliateCommissions)}</p>
+              <p className="mt-2 text-2xl font-black text-blue-900">
+                {supabaseLoading ? "..." : kz(totalAffiliateCommissions)}
+              </p>
               <p className="mt-1 text-xs text-blue-600">Pago aos divulgadores ativos</p>
             </div>
 
@@ -866,7 +893,9 @@ export function PracaAdminSection() {
               <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                 Repasse aos Vendedores
               </span>
-              <p className="mt-2 text-2xl font-black text-emerald-900">{kz(totalSellerNet)}</p>
+              <p className="mt-2 text-2xl font-black text-emerald-900">
+                {supabaseLoading ? "..." : kz(totalSellerNet)}
+              </p>
               <p className="mt-1 text-xs text-emerald-600">Valor líquido para as lojas</p>
             </div>
           </div>
@@ -1987,9 +2016,12 @@ export function PracaAdminSection() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {marketplaceOrders.map((ord) => {
-                  const platCut = ord.platformCommissionAOA || Math.round(ord.totalAOA * 0.1);
-                  const affCut = ord.affiliateCommissionAOA || 0;
-                  const sellerCut = ord.sellerNetAOA || (ord.totalAOA - platCut - affCut);
+                  const platCut = Number(ord.platformCommissionAOA || 0);
+                  const affCut = Number(ord.affiliateCommissionAOA || 0);
+                  const sellerCut =
+                    ord.sellerNetAOA !== undefined && ord.sellerNetAOA !== null
+                      ? Number(ord.sellerNetAOA)
+                      : Math.max(0, Number(ord.totalAOA || 0) - platCut - affCut);
 
                   return (
                     <tr key={ord.id} className="hover:bg-slate-50/60 font-mono">
@@ -1997,9 +2029,17 @@ export function PracaAdminSection() {
                       <td className="p-3 font-sans text-slate-500">{ord.createdAt?.slice(0, 10)}</td>
                       <td className="p-3 font-sans font-medium text-slate-800">{ord.customerName}</td>
                       <td className="p-3 font-bold text-slate-900">{kz(ord.totalAOA)}</td>
-                      <td className="p-3 font-bold text-[#E6540F]">{kz(platCut)}</td>
+                      <td className="p-3 font-bold text-[#E6540F]">
+                        {ord.requiresCommissionReview ? (
+                          <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 font-sans text-[10px] font-bold text-amber-800">
+                            Requer revisão
+                          </span>
+                        ) : (
+                          kz(platCut)
+                        )}
+                      </td>
                       <td className="p-3 font-bold text-blue-700">
-                        {affCut > 0 ? `${kz(affCut)} (${ord.affiliateCode})` : "—"}
+                        {affCut > 0 ? `${kz(affCut)} (${ord.affiliateCode || "—"})` : "—"}
                       </td>
                       <td className="p-3 font-bold text-emerald-700">{kz(sellerCut)}</td>
                       <td className="p-3 font-sans">

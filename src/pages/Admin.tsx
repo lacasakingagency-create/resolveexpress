@@ -58,6 +58,8 @@ import {
 import { PracaAdminSection } from "./PracaAdminSection";
 import { ImportAdminSection } from "./ImportAdminSection";
 import { IntermediarioAdminSection } from "./IntermediarioAdminSection";
+import { computeAdminDashboardMetrics } from "../lib/adminMetrics";
+import { useAdminOperationalData } from "../lib/useAdminOperationalData";
 
 const STATUSES: Array<"Recebido" | "Confirmado" | "Em curso" | "Concluído" | "Cancelado"> = [
   "Recebido",
@@ -69,6 +71,19 @@ const STATUSES: Array<"Recebido" | "Confirmado" | "Em curso" | "Concluído" | "C
 
 export function Admin({ initialTab }: { initialTab?: string }) {
   const [store, setStore] = useStore();
+  const isAuthorizedAdminCheck = Boolean(
+    store.currentUser &&
+      (store.currentUser.role === "ADMIN" || store.currentUser.role === "SUPER_ADMIN") &&
+      store.currentUser.active
+  );
+  const {
+    loading: adminDataLoading,
+    error: adminDataError,
+    partialErrors: adminPartialErrors,
+    snapshot: adminSnapshot,
+    refresh: refreshAdminData,
+  } = useAdminOperationalData({ enabled: isAuthorizedAdminCheck });
+
   const [tab, setTab] = useState<
     | "dashboard"
     | "banners"
@@ -843,6 +858,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
         });
         return false;
       }
+      await refreshAdminData();
     }
     return await executeAdminSave(
       (st) => ({
@@ -862,7 +878,9 @@ export function Admin({ initialTab }: { initialTab?: string }) {
   };
 
   const handleAssignBooking = async (bookingId: string, assignee: string) => {
-    const existing = store.bookings.find((b: any) => b.id === bookingId);
+    const existing = (adminSnapshot?.bookings || store.bookings).find(
+      (b: any) => b.id === bookingId
+    );
     const nextStatus = existing?.status === "Recebido" ? "Confirmado" : existing?.status;
     if (isSupabaseConfigured()) {
       const sbRes = await updateSupabaseBookingStatus(bookingId, {
@@ -876,6 +894,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
         });
         return;
       }
+      await refreshAdminData();
     }
     await executeAdminSave(
       (st) => ({
@@ -1202,7 +1221,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
 
   const handleDeleteProduct = async (id: string, name?: string) => {
     const targetProd = store.products.find((p: Product) => p.id === id);
-    const hasOrders = (store.productOrders || []).some((ord: any) =>
+    const hasOrders = (adminSnapshot?.productOrders || store.productOrders || []).some((ord: any) =>
       ord.items?.some((it: any) => it.product?.id === id)
     );
     if (hasOrders) {
@@ -1612,6 +1631,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
         });
         return;
       }
+      await refreshAdminData();
     }
     await executeAdminSave(
       (st) => ({
@@ -1649,22 +1669,12 @@ export function Admin({ initialTab }: { initialTab?: string }) {
     );
   };
 
-  // Financial calculations
-  const totalBookingsRevenue = store.bookings
-    .filter((b) => b.status === "Concluído" && b.total)
-    .reduce((sum, b) => sum + (b.total || 0), 0);
-
-  const totalCommissionsEarned = Math.round(
-    totalBookingsRevenue * (store.partnerWallet.commissionRate / 100)
-  );
-
-  const totalContractsMonthly = store.contracts
-    .filter((c) => c.status === "Ativo")
-    .reduce((sum, c) => sum + c.monthlyValueAOA, 0);
-
-  const totalProductSalesRevenue = store.productOrders
-    .filter((o) => o.orderStatus !== "Cancelada")
-    .reduce((sum, o) => sum + o.totalAOA, 0);
+  // Real Supabase + Store Operational & Financial Metrics (zero fallbacks)
+  const adminMetrics = computeAdminDashboardMetrics(adminSnapshot, store);
+  const totalBookingsRevenue = adminMetrics.totalBookingsRevenueAOA;
+  const totalCommissionsEarned = adminMetrics.totalPlatformCommissionsAOA;
+  const totalContractsMonthly = adminMetrics.totalContractsMonthlyAOA;
+  const totalProductSalesRevenue = adminMetrics.totalProductSalesRevenueAOA;
 
   const tabs: [string, string, string][] = [
     ["dashboard", "Visão Geral & Finanças", "LayoutDashboard"],
@@ -1672,10 +1682,10 @@ export function Admin({ initialTab }: { initialTab?: string }) {
     ["importacao", `✈️ Importação & Cartões (${(store.virtualCardRequests?.length || 0) + (store.importQuotes?.length || 0)})`, "Globe"],
     ["intermediario", `🤝 Intermediário (${store.intermediaryListings?.length || 0})`, "Briefcase"],
     ["banners", `Banners Hero (${currentHeroBanners.length})`, "Image"],
-    ["orders", `Pedidos Serviços (${store.bookings.length})`, "ClipboardList"],
-    ["productOrders", `Encomendas Produtos (${store.productOrders?.length || 0})`, "Package"],
-    ["products", `Produtos Marketplace (${store.products?.length || 0})`, "ShoppingBag"],
-    ["partners", `Empresas Parceiras (${store.registeredPartners?.length || 0})`, "Building2"],
+    ["orders", `Pedidos Serviços (${adminMetrics.totalBookings})`, "ClipboardList"],
+    ["productOrders", `Encomendas Produtos (${adminMetrics.totalOrders})`, "Package"],
+    ["products", `Produtos Marketplace (${adminMetrics.totalProductsCount})`, "ShoppingBag"],
+    ["partners", `Empresas Parceiras (${adminMetrics.verifiedPartnersCount + adminMetrics.pendingPartnersCount + (store.registeredPartners?.length || 0)})`, "Building2"],
     ["catalog", "Catálogo Serviços", "LayoutGrid"],
     ["apps", `Candidaturas (${store.applications.length})`, "UserCheck"],
     ["employees", `Funcionários (${store.employees.length})`, "Users"],
@@ -1815,16 +1825,95 @@ export function Admin({ initialTab }: { initialTab?: string }) {
 
       {tab === "dashboard" && (
         <div className="space-y-6">
-          {/* Key Metrics */}
+          {/* Explicit Supabase Query Status / Error Handling */}
+          {adminDataError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-300 bg-red-50 p-4 text-xs font-semibold text-red-900">
+              <div className="flex items-center gap-2">
+                <Icon name="AlertTriangle" className="size-4 shrink-0 text-red-600" />
+                <span>
+                  Erro ao carregar dados reais do Supabase: {adminDataError}
+                </span>
+              </div>
+              <Btn
+                kind="ghost"
+                onClick={() => refreshAdminData()}
+                className="min-h-8 border border-red-300 bg-white px-3 text-xs text-red-800 hover:bg-red-100"
+              >
+                <Icon name="RotateCcw" className="size-3.5" />
+                Recarregar Dados
+              </Btn>
+            </div>
+          )}
+
+          {adminPartialErrors.length > 0 && !adminDataError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
+              <div className="flex items-center gap-2">
+                <Icon name="AlertTriangle" className="size-4 shrink-0 text-amber-600" />
+                <span>
+                  Leitura parcial de tabelas Supabase ({adminPartialErrors.join(" · ")})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => refreshAdminData()}
+                className="font-bold underline cursor-pointer"
+              >
+                Atualizar
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>
+              {adminDataLoading
+                ? "A sincronizar indicadores reais com o Supabase..."
+                : adminSnapshot
+                ? `Dados reais sincronizados do Supabase (${new Date(adminSnapshot.loadedAt).toLocaleTimeString("pt-PT")})`
+                : "Sem dados sincronizados"}
+            </span>
+            <button
+              type="button"
+              onClick={() => refreshAdminData()}
+              disabled={adminDataLoading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-paper px-2.5 py-1 text-xs font-semibold text-primary hover:bg-mist disabled:opacity-50 cursor-pointer"
+            >
+              <Icon name="RefreshCw" className={`size-3.5 ${adminDataLoading ? "animate-spin" : ""}`} />
+              Atualizar Painel
+            </button>
+          </div>
+
+          {/* Key Financial & Operational Metrics (100% Real Supabase Data) */}
           <div className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
             <div className="rounded-[var(--radius)] border border-border bg-paper p-5">
               <span className="text-xs font-semibold text-muted-foreground uppercase">
                 Receita de Serviços
               </span>
               <p className="mt-2 font-display text-2xl font-black text-primary">
-                {formatCurrency(totalBookingsRevenue, store.currency)}
+                {adminDataLoading && !adminSnapshot
+                  ? "..."
+                  : adminDataError && !adminSnapshot
+                  ? "—"
+                  : formatCurrency(totalBookingsRevenue, store.currency)}
               </p>
-              <p className="text-xs text-muted-foreground mt-1">Total de serviços concluídos</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {adminMetrics.completedBookings} serviço(s) concluído(s)
+              </p>
+            </div>
+
+            <div className="rounded-[var(--radius)] border border-border bg-paper p-5">
+              <span className="text-xs font-semibold text-muted-foreground uppercase">
+                Faturação Produtos & Praça
+              </span>
+              <p className="mt-2 font-display text-2xl font-black text-primary">
+                {adminDataLoading && !adminSnapshot
+                  ? "..."
+                  : adminDataError && !adminSnapshot
+                  ? "—"
+                  : formatCurrency(totalProductSalesRevenue, store.currency)}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {adminMetrics.totalOrders} encomenda(s) ({adminMetrics.deliveredOrders} entregues)
+              </p>
             </div>
 
             <div className="rounded-[var(--radius)] border border-border bg-paper p-5">
@@ -1832,9 +1921,19 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                 Comissões da Plataforma
               </span>
               <p className="mt-2 font-display text-2xl font-black text-ok">
-                {formatCurrency(totalCommissionsEarned, store.currency)}
+                {adminDataLoading && !adminSnapshot
+                  ? "..."
+                  : adminDataError && !adminSnapshot
+                  ? "—"
+                  : formatCurrency(totalCommissionsEarned, store.currency)}
               </p>
-              <p className="text-xs text-muted-foreground mt-1">Margem média retida ({store.partnerWallet.commissionRate}%)</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {adminMetrics.configuredServiceCommissionRate !== null
+                  ? `Serviços (${adminMetrics.configuredServiceCommissionRate}%) + Praça (${formatCurrency(adminMetrics.marketplaceCommissionAOA, store.currency)})`
+                  : adminMetrics.marketplaceCommissionAOA > 0
+                  ? `Comissões registadas na Praça (${adminMetrics.ordersNeedingCommissionReview} p/ revisão)`
+                  : "Sem comissões registadas"}
+              </p>
             </div>
 
             <div className="rounded-[var(--radius)] border border-border bg-paper p-5">
@@ -1844,18 +1943,60 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               <p className="mt-2 font-display text-2xl font-black text-action">
                 {formatCurrency(totalContractsMonthly, store.currency)}
               </p>
-              <p className="text-xs text-muted-foreground mt-1">Contratos corporativos ativos</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {adminMetrics.activeContractsCount} contrato(s) ativo(s)
+              </p>
             </div>
 
             <div className="rounded-[var(--radius)] border border-border bg-paper p-5">
               <span className="text-xs font-semibold text-muted-foreground uppercase">
-                Total de Pedidos
+                Pedidos de Serviços
               </span>
               <p className="mt-2 font-display text-2xl font-black text-primary">
-                {store.bookings.length}
+                {adminDataLoading && !adminSnapshot ? "..." : adminMetrics.totalBookings}
               </p>
               <p className="text-xs text-muted-foreground mt-1">
-                {store.bookings.filter((b) => b.status === "Concluído").length} concluídos
+                Conclusão: {adminMetrics.bookingCompletionRate} · {adminMetrics.activeBookings} ativos
+              </p>
+            </div>
+
+            <div className="rounded-[var(--radius)] border border-border bg-paper p-5">
+              <span className="text-xs font-semibold text-muted-foreground uppercase">
+                Utilizadores Registados
+              </span>
+              <p className="mt-2 font-display text-2xl font-black text-primary">
+                {adminDataLoading && !adminSnapshot ? "..." : adminMetrics.totalProfilesCount}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {adminMetrics.customerProfilesCount} clientes · Entrega: {adminMetrics.orderDeliveryRate}
+              </p>
+            </div>
+
+            <div className="rounded-[var(--radius)] border border-border bg-paper p-5">
+              <span className="text-xs font-semibold text-muted-foreground uppercase">
+                Produtos & Serviços SQL
+              </span>
+              <p className="mt-2 font-display text-2xl font-black text-primary">
+                {adminDataLoading && !adminSnapshot ? "..." : adminMetrics.activeProductsCount}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {adminMetrics.totalProductsCount} produtos · {adminMetrics.servicesCount} serviços · {adminMetrics.activeCommissionRulesCount} regras
+              </p>
+            </div>
+
+            <div className="rounded-[var(--radius)] border border-border bg-paper p-5">
+              <span className="text-xs font-semibold text-muted-foreground uppercase">
+                Saldo em Carteiras
+              </span>
+              <p className="mt-2 font-display text-2xl font-black text-primary">
+                {adminDataLoading && !adminSnapshot
+                  ? "..."
+                  : adminDataError && !adminSnapshot
+                  ? "—"
+                  : formatCurrency(adminMetrics.totalWalletsBalanceAOA, store.currency)}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {adminMetrics.walletsCount} carteira(s) · {adminMetrics.walletTransactionsCount} transações
               </p>
             </div>
           </div>
@@ -1868,7 +2009,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               </h3>
               <div className="space-y-2 text-sm">
                 {STATUSES.map((st) => {
-                  const count = store.bookings.filter((b) => b.status === st).length;
+                  const count = adminMetrics.bookings.filter((b) => b.status === st).length;
                   return (
                     <div key={st} className="flex items-center justify-between p-2 rounded hover:bg-mist">
                       <div className="flex items-center gap-2">
@@ -1884,29 +2025,35 @@ export function Admin({ initialTab }: { initialTab?: string }) {
 
             <div className="rounded-[var(--radius)] border border-border bg-paper p-5">
               <h3 className="font-display font-bold text-lg mb-3">
-                Equipas e Prestadores no Huambo
+                Equipas, Parceiros e Suporte (Dados Reais)
               </h3>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between items-center border-b border-border pb-2">
-                  <span>Funcionários Próprios da Empresa:</span>
-                  <span className="font-bold">{store.employees.length} activos</span>
+                  <span>Funcionários Próprios Registados:</span>
+                  <span className="font-bold">{store.employees.length}</span>
                 </div>
                 <div className="flex justify-between items-center border-b border-border pb-2">
-                  <span>Candidaturas de Parceiros Pendentes:</span>
-                  <span className="font-bold text-action">
-                    {store.applications.filter((a) => a.status === "Pendente").length} por rever
+                  <span>Empresas Parceiras (Supabase):</span>
+                  <span className="font-bold text-ok">
+                    {adminMetrics.verifiedPartnersCount} verificadas · {adminMetrics.pendingPartnersCount} pendentes
                   </span>
                 </div>
                 <div className="flex justify-between items-center border-b border-border pb-2">
-                  <span>Parceiros Credenciados:</span>
-                  <span className="font-bold text-ok">
-                    {store.applications.filter((a) => a.status === "Aprovado").length} aprovados
+                  <span>Profissionais Independentes (Supabase):</span>
+                  <span className="font-bold text-primary">
+                    {adminMetrics.verifiedProfessionalsCount} verificados · {adminMetrics.pendingProfessionalsCount} pendentes
+                  </span>
+                </div>
+                <div className="flex justify-between items-center border-b border-border pb-2">
+                  <span>Candidaturas Pendentes (Formulário):</span>
+                  <span className="font-bold text-action">
+                    {store.applications.filter((a) => a.status === "Pendente").length}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span>Chamados de Suporte em Aberto:</span>
                   <span className="font-bold text-warn">
-                    {store.supportTickets.filter((t) => t.status !== "Resolvido").length}
+                    {adminMetrics.openSupportTicketsCount}
                   </span>
                 </div>
               </div>
@@ -1948,7 +2095,10 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             {/* Encaminhamentos que exigem autorização da Administração */}
             {(() => {
               const escalatedTickets = (store.supportTickets || []).filter(
-                (t: any) => (t.escalatedTo === "ADMIN" || t.forwardTarget === "ADMIN") && t.status !== "Resolvido"
+                (t: any) =>
+                  (t.escalatedTo === "ADMIN" || t.forwardTarget === "ADMIN") &&
+                  t.status !== "Resolvido" &&
+                  t.status !== "Encerrado"
               );
               const criticalOccurrences = (store.operationalOccurrences || []).filter(
                 (o: any) => (o.severity === "CRITICA" || o.status === "ENCAMINHADA_ADMIN") && o.status !== "RESOLVIDA"
@@ -2685,9 +2835,15 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             </Btn>
           </div>
 
-          {store.bookings.length ? (
+          {adminDataError && (
+            <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
+              Erro ao consultar pedidos no Supabase: {adminDataError}
+            </div>
+          )}
+
+          {adminMetrics.bookings.length ? (
             <div className="flex flex-col gap-3">
-              {store.bookings.map((b) => (
+              {adminMetrics.bookings.map((b) => (
                 <div
                   key={b.id}
                   className="rounded-[var(--radius)] border border-border bg-paper p-5 shadow-xs"
@@ -3155,8 +3311,8 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                         Documentos Submetidos:
                       </p>
                       <ul className="text-xs space-y-1 mt-1 text-muted-foreground">
-                        <li>📄 BI / Documento: {a.idDoc || "BI_submetido.pdf"}</li>
-                        <li>📷 Fotografia de perfil: {a.photo || "photo.jpg"}</li>
+                        <li>📄 BI / Documento: {a.idDoc || "Não anexado"}</li>
+                        <li>📷 Fotografia de perfil: {a.photo || "Não anexado"}</li>
                         {a.certs?.length > 0 && <li>🎓 Certificados: {a.certs.join(", ")}</li>}
                         {a.refs && <li>👥 Referências: {a.refs}</li>}
                       </ul>
@@ -4561,11 +4717,11 @@ export function Admin({ initialTab }: { initialTab?: string }) {
 
             <Field
               label="Taxa de Comissão Padrão para Parceiros (%)"
-              hint="Percentual retido pela Resolve Express nos serviços executados por parceiros independentes."
+              hint="Percentual retido pela Resolve Express nos serviços executados por parceiros independentes (0% = sem taxa fixa)."
             >
               <input
                 type="number"
-                min={5}
+                min={0}
                 max={50}
                 value={commissionInput}
                 onChange={(e) => {
@@ -4673,7 +4829,13 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             </div>
           </div>
 
-          {store.productOrders.length === 0 ? (
+          {adminDataError && (
+            <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
+              Erro ao consultar encomendas no Supabase: {adminDataError}
+            </div>
+          )}
+
+          {adminMetrics.productOrders.length === 0 ? (
             <div className="rounded-[var(--radius)] border border-border bg-paper p-12 text-center">
               <Icon name="Package" className="mx-auto size-12 text-muted-foreground/40 mb-3" />
               <p className="font-display font-bold text-lg text-primary">Nenhuma encomenda registada</p>
@@ -4683,7 +4845,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             </div>
           ) : (
             <div className="space-y-4">
-              {store.productOrders.map((ord) => (
+              {adminMetrics.productOrders.map((ord) => (
                 <div
                   key={ord.id}
                   className="rounded-[var(--radius)] border border-border bg-paper p-5 shadow-xs transition hover:border-action/40"
@@ -6165,7 +6327,15 @@ export function Admin({ initialTab }: { initialTab?: string }) {
       )}
 
       {/* Gestão da Praça Tab */}
-      {tab === "praca" && <PracaAdminSection />}
+      {tab === "praca" && (
+        <PracaAdminSection
+          liveProductOrders={adminMetrics.productOrders}
+          liveProducts={adminMetrics.products}
+          supabaseLoading={adminDataLoading}
+          supabaseError={adminDataError}
+          onRefreshSupabase={() => refreshAdminData()}
+        />
+      )}
 
       {/* Gestão de Importação & Cartões Tab */}
       {tab === "importacao" && <ImportAdminSection />}

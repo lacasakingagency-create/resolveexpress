@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon, go, Btn, Field, inputCls, Empty, FilePick } from "../ui/kit";
 import {
   PROVIDERS,
@@ -10,6 +10,7 @@ import {
   findCategory,
 } from "../lib/data";
 import { useStore, svcConfig, nextBookingId, kz, type BookingRecord } from "../lib/store";
+import { useAuth } from "../lib/AuthContext";
 import { AuthPromptModal } from "../ui/AuthPromptModal";
 import { PaymentCheckoutModal } from "../ui/PaymentCheckoutModal";
 import { isSupabaseConfigured, syncBookingToSupabaseStrict } from "../lib/supabase";
@@ -23,6 +24,7 @@ const todayISO = () => {
 
 export function Booking({ id }: { id: string }) {
   const [store, setStore] = useStore();
+  const { session } = useAuth();
   const { t } = useI18n();
   const steps = [
     t("book_step_need"),
@@ -71,6 +73,26 @@ export function Booking({ id }: { id: string }) {
   const [done, setDone] = useState<BookingRecord | null>(null);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
+
+  useEffect(() => {
+    const cu = store.currentUser;
+    if (!cu) return;
+    setForm((prev) => ({
+      ...prev,
+      bairro: prev.bairro || cu.bairro || "",
+      street: prev.street || cu.address || "",
+      ref: prev.ref || cu.reference || "",
+      name: prev.name || cu.name || "",
+      phone: prev.phone || cu.phone || "",
+    }));
+  }, [
+    store.currentUser?.id,
+    store.currentUser?.name,
+    store.currentUser?.phone,
+    store.currentUser?.bairro,
+    store.currentUser?.address,
+    store.currentUser?.reference,
+  ]);
 
   const currentBookingMunicipalities =
     ANGOLA_PROVINCES.find((p) => p.name.toLowerCase() === bookingProvince.toLowerCase())
@@ -177,9 +199,13 @@ export function Booking({ id }: { id: string }) {
     return !Object.keys(err).length;
   };
 
+  const hasActiveAuthSession = Boolean(
+    store.currentUser && (!isSupabaseConfigured() || session?.access_token)
+  );
+
   const next = () => {
     if (!validate(step)) return;
-    if (step === 3 && !store.currentUser) {
+    if (step === 3 && !hasActiveAuthSession) {
       setAuthModalOpen(true);
       return;
     }
@@ -188,7 +214,12 @@ export function Booking({ id }: { id: string }) {
 
   const confirm = async () => {
     setBookingError(null);
-    if (!store.currentUser) {
+    if (!store.currentUser || (isSupabaseConfigured() && !session?.access_token)) {
+      if (store.currentUser && isSupabaseConfigured() && !session?.access_token) {
+        setBookingError(
+          "A sua sessão expirou. Inicie sessão novamente para confirmar o pedido."
+        );
+      }
       setAuthModalOpen(true);
       return;
     }
@@ -237,8 +268,14 @@ export function Booking({ id }: { id: string }) {
         setBookingError(
           res.error || "Não foi possível gravar o agendamento na base de dados."
         );
+        if (res.requiresAuth) {
+          setAuthModalOpen(true);
+        }
         setIsSubmittingBooking(false);
         return;
+      }
+      if (res.data?.user_id) {
+        item = { ...item, userId: String(res.data.user_id) };
       }
       if (res.data?.total_aoa !== undefined && res.data?.total_aoa !== null) {
         const dbTotal = Number(res.data.total_aoa);
@@ -443,7 +480,7 @@ export function Booking({ id }: { id: string }) {
             </div>
 
             {/* Aviso Obrigatório para Clientes Não Autenticados */}
-            {!store.currentUser && (
+            {!hasActiveAuthSession && (
               <div className="mt-6 rounded-2xl border-2 border-action/40 bg-action/5 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
                 <div className="flex items-center gap-3">
                   <span className="grid size-10 place-items-center rounded-xl bg-action text-white shrink-0">

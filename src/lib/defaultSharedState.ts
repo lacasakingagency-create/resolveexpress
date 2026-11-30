@@ -56,7 +56,7 @@ export function getBaseSharedState(): Record<string, any> {
     partnerWallet: {
       balanceAOA: 0,
       pendingPayoutAOA: 0,
-      commissionRate: 15,
+      commissionRate: 0,
       payoutHistory: [],
     },
     bookings: [],

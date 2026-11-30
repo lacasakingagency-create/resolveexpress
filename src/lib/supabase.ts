@@ -1,6 +1,14 @@
 import { createClient, SupabaseClient, type EmailOtpType } from "@supabase/supabase-js";
 import type { Product, Service } from "./data";
 import type { BookingRecord, ProductOrderRecord } from "./store";
+import type {
+  AdminCommissionRuleRow,
+  AdminOperationalSnapshot,
+  AdminPartnerProfileRow,
+  AdminProfessionalProfileRow,
+  AdminProfileRow,
+  AdminWalletRow,
+} from "./adminMetrics";
 
 // VITE client environment variables (static import.meta.env access so Vite inlines identically in dev and prod)
 const RAW_ENV_SUPABASE_URL: string =
@@ -480,6 +488,91 @@ function toValidUuidOrNull(value?: string | null): string | null {
   return UUID_REGEX.test(trimmed) ? trimmed : null;
 }
 
+export interface AuthenticatedSessionResolution {
+  ok: boolean;
+  userId: string | null;
+  hasSession: boolean;
+  error?: string;
+}
+
+/**
+ * Verifies an active Supabase Auth session and server-confirmed user UUID (`auth.uid()`),
+ * attempting one automatic token refresh if the access token expired while a refresh token exists.
+ * Never returns a local/memory UUID as authoritative.
+ */
+export async function resolveAuthenticatedUserStrict(): Promise<AuthenticatedSessionResolution> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, userId: null, hasSession: false, error: "Supabase não está configurado." };
+  }
+
+  try {
+    const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+    let activeSession = sessionData?.session ?? null;
+
+    if (sessionErr) {
+      console.warn("[AuthSession] getSession warning:", sessionErr.message);
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const isNearExpiry = Boolean(
+      activeSession?.expires_at && activeSession.expires_at <= nowSec + 30
+    );
+
+    if (activeSession?.refresh_token && (!activeSession.access_token || isNearExpiry)) {
+      const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
+      if (!refreshErr && refreshed?.session) {
+        activeSession = refreshed.session;
+      }
+    }
+
+    if (!activeSession?.access_token) {
+      return {
+        ok: false,
+        userId: null,
+        hasSession: false,
+        error: "Sessão expirada ou inexistente. Inicie sessão novamente.",
+      };
+    }
+
+    let { data: userData, error: userErr } = await supabase.auth.getUser();
+
+    if ((userErr || !userData?.user?.id) && activeSession.refresh_token) {
+      const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
+      if (!refreshErr && refreshed?.session?.access_token) {
+        activeSession = refreshed.session;
+        const retry = await supabase.auth.getUser();
+        userData = retry.data;
+        userErr = retry.error;
+      }
+    }
+
+    const confirmedUserId = toValidUuidOrNull(userData?.user?.id);
+    if (userErr || !confirmedUserId || !activeSession?.access_token) {
+      return {
+        ok: false,
+        userId: null,
+        hasSession: false,
+        error:
+          userErr?.message ||
+          "Não foi possível confirmar a sua sessão autenticada no servidor. Inicie sessão novamente.",
+      };
+    }
+
+    return {
+      ok: true,
+      userId: confirmedUserId,
+      hasSession: true,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      userId: null,
+      hasSession: false,
+      error: err?.message || "Erro ao validar sessão autenticada no Supabase.",
+    };
+  }
+}
+
 function mapOrderPaymentStatusForDb(
   status?: string
 ): "Pendente" | "Confirmado" | "Reembolsado" | "Cancelado" {
@@ -538,8 +631,8 @@ function mapDbProductRowToProduct(row: any): Product {
     estimatedDelivery: row.estimated_delivery || "30 a 60 minutos",
     warranty: row.warranty || undefined,
     unit: row.unit || "unidade",
-    rating: Number(row.rating || 5),
-    reviewsCount: Number(row.reviews_count || 1),
+    rating: Number(row.rating ?? 0),
+    reviewsCount: Number(row.reviews_count ?? 0),
     badge: row.badge || undefined,
     isPraca,
     pracaCategoryId: row.praca_category_id || undefined,
@@ -815,14 +908,23 @@ export async function saveSupabaseProduct(prod: Product): Promise<boolean> {
 export async function syncBookingToSupabaseStrict(
   booking: BookingRecord,
   mode: "insert" | "update" = "insert"
-): Promise<{ ok: boolean; data?: any; error?: string }> {
+): Promise<{ ok: boolean; data?: any; error?: string; requiresAuth?: boolean }> {
   if (!isSupabaseConfigured()) {
     return { ok: false, error: "Supabase não está configurado." };
   }
   try {
-    const authUser = (await supabase.auth.getUser()).data.user;
-    const resolvedUserId =
-      toValidUuidOrNull(booking.userId || (booking as any).user_id) || authUser?.id || null;
+    const authState = await resolveAuthenticatedUserStrict();
+    if (!authState.ok || !authState.userId) {
+      return {
+        ok: false,
+        requiresAuth: true,
+        error:
+          "A sua sessão expirou ou não está autenticada no servidor. Inicie sessão novamente para confirmar o pedido.",
+      };
+    }
+
+    const requestedUserId = toValidUuidOrNull(booking.userId || (booking as any).user_id);
+    const resolvedUserId = authState.userId;
     const validPartnerId = toValidUuidOrNull(booking.partnerId);
 
     const paymentDetailsPayload = {
@@ -844,7 +946,15 @@ export async function syncBookingToSupabaseStrict(
         .single();
 
       if (error) {
-        console.warn("Supabase update booking payment error:", error.message);
+        const errCode = (error as any)?.code ?? null;
+        console.warn("Supabase update booking payment error:", {
+          code: errCode,
+          message: error.message,
+          details: (error as any)?.details ?? null,
+          hint: (error as any)?.hint ?? null,
+          hasSession: authState.hasSession,
+          userMatched: !requestedUserId || requestedUserId === resolvedUserId,
+        });
         return { ok: false, error: error.message };
       }
       return { ok: true, data };
@@ -881,8 +991,23 @@ export async function syncBookingToSupabaseStrict(
       .single();
 
     if (error) {
-      console.warn("Supabase insert booking error:", error.message);
-      return { ok: false, error: error.message };
+      const errCode = (error as any)?.code ?? null;
+      const isRlsError =
+        errCode === "42501" || /row-level security/i.test(error.message || "");
+      console.warn("Supabase insert booking error:", {
+        code: errCode,
+        message: error.message,
+        details: (error as any)?.details ?? null,
+        hint: (error as any)?.hint ?? null,
+        hasSession: authState.hasSession,
+        userMatched: !requestedUserId || requestedUserId === resolvedUserId,
+      });
+      return {
+        ok: false,
+        error: isRlsError
+          ? `Permissão bloqueada pela política RLS da tabela "bookings" (${error.message}). Confirme a sessão ou aplique a migração supabase/migrations/20261130000000_fix_bookings_rls.sql no Supabase.`
+          : error.message,
+      };
     }
     return { ok: true, data };
   } catch (err: any) {
@@ -937,19 +1062,19 @@ export async function updateSupabaseBookingStatus(
 export async function syncOrderToSupabaseStrict(
   order: ProductOrderRecord,
   mode: "insert" | "update_payment" = "insert"
-): Promise<{ ok: boolean; data?: any; error?: string }> {
+): Promise<{ ok: boolean; data?: any; error?: string; requiresAuth?: boolean }> {
   if (!isSupabaseConfigured()) {
     return { ok: false, error: "Supabase não está configurado." };
   }
   try {
-    const authUser = (await supabase.auth.getUser()).data.user;
-    const resolvedUserId =
-      toValidUuidOrNull(order.userId || (order as any).user_id) || authUser?.id || null;
+    const authState = await resolveAuthenticatedUserStrict();
+    const resolvedUserId = authState.userId;
 
-    if (!resolvedUserId) {
+    if (!authState.ok || !resolvedUserId) {
       return {
         ok: false,
-        error: "Sessão autenticada obrigatória no Supabase para registar encomendas.",
+        requiresAuth: true,
+        error: "Sessão autenticada obrigatória no Supabase para registar encomendas. Inicie sessão novamente.",
       };
     }
 
@@ -2431,5 +2556,287 @@ export async function deleteSupabaseStorageFile(
   } catch (err) {
     console.warn(`Exception deleting file from Supabase Storage (${bucket}):`, err);
     return false;
+  }
+}
+
+/* ==============================================================================
+   ADMIN & STAFF REAL SUPABASE OPERATIONAL QUERIES (NO MOCK FALLBACKS)
+   ============================================================================== */
+
+export function mapDbBookingRowToRecord(row: any): BookingRecord {
+  const paymentDetails =
+    row?.payment_details && typeof row.payment_details === "object"
+      ? row.payment_details
+      : {};
+  const createdAt = String(row?.created_at || new Date().toISOString());
+  const status = (row?.status || "Recebido") as BookingRecord["status"];
+  return {
+    id: String(row?.id || ""),
+    userId: row?.user_id ? String(row.user_id) : undefined,
+    serviceId: String(row?.service_id || ""),
+    service: String(row?.service_name || ""),
+    category: String(row?.category || ""),
+    provider: (paymentDetails.provider || "COMPANY_OWNED") as BookingRecord["provider"],
+    qty: Number(paymentDetails.qty ?? 1),
+    unit: String(paymentDetails.unit || "unidade"),
+    details: String(row?.details || ""),
+    photos: Array.isArray(paymentDetails.photos) ? paymentDetails.photos : [],
+    address: String(row?.location || ""),
+    province: row?.province ? String(row.province) : "Huambo",
+    municipio: row?.municipio ? String(row.municipio) : "Huambo",
+    bairro: row?.bairro ? String(row.bairro) : undefined,
+    ref: String(paymentDetails.ref || ""),
+    date: String(row?.date || ""),
+    slot: String(row?.time || ""),
+    recurrence: String(paymentDetails.recurrence || "Única"),
+    payment: String(row?.payment_method || paymentDetails.selectedPaymentMethod || ""),
+    total:
+      row?.total_aoa !== null && row?.total_aoa !== undefined
+        ? Number(row.total_aoa)
+        : null,
+    status,
+    paymentStatus: String(
+      paymentDetails.uiPaymentStatus || row?.payment_status || "Pendente"
+    ),
+    paymentReference:
+      row?.payment_reference || paymentDetails.selectedPaymentReference || undefined,
+    proofOfPayment: row?.proof_of_payment || undefined,
+    paymentDetails,
+    customer: String(row?.customer_name || ""),
+    phone: String(row?.customer_phone || ""),
+    assignedTo: row?.assigned_to ? String(row.assigned_to) : undefined,
+    partnerId: row?.partner_id ? String(row.partner_id) : undefined,
+    createdAt,
+    history: Array.isArray(paymentDetails.history)
+      ? paymentDetails.history
+      : [{ at: createdAt, status }],
+  };
+}
+
+export function mapDbOrderRowToRecord(row: any): ProductOrderRecord {
+  const paymentDetails =
+    row?.payment_details && typeof row.payment_details === "object"
+      ? row.payment_details
+      : {};
+  const items = Array.isArray(row?.items) ? row.items : [];
+  const sellerIds: string[] = Array.from(
+    new Set(
+      items
+        .map((it: any) => it?.product?.sellerId)
+        .filter((v: any): v is string => typeof v === "string" && v.length > 0)
+    )
+  );
+  const createdAt = String(row?.created_at || new Date().toISOString());
+
+  return {
+    id: String(row?.id || ""),
+    userId: row?.user_id ? String(row.user_id) : undefined,
+    customerName: String(row?.customer_name || ""),
+    customerPhone: String(row?.customer_phone || ""),
+    items,
+    subtotalAOA: Number(row?.subtotal_aoa ?? 0),
+    deliveryFeeAOA: Number(row?.delivery_fee_aoa ?? 0),
+    discountAOA: Number(row?.discount_aoa ?? 0),
+    totalAOA: Number(row?.total_aoa ?? 0),
+    deliveryAddress: String(row?.delivery_address || ""),
+    deliveryBairro: String(row?.delivery_bairro || ""),
+    deliveryProvince: row?.delivery_province ? String(row.delivery_province) : "Huambo",
+    deliveryMunicipio: row?.delivery_municipio ? String(row.delivery_municipio) : "Huambo",
+    paymentMethod: String(row?.payment_method || ""),
+    paymentStatus: String(
+      paymentDetails.uiPaymentStatus || row?.payment_status || "Pendente"
+    ),
+    paymentReference: row?.payment_reference ? String(row.payment_reference) : undefined,
+    proofOfPayment: row?.proof_of_payment ? String(row.proof_of_payment) : undefined,
+    paymentDetails,
+    orderStatus: (row?.order_status || "Recebida") as ProductOrderRecord["orderStatus"],
+    createdAt,
+    estimatedDelivery: String(paymentDetails.estimatedDelivery || "A confirmar"),
+    sellerNames: Array.isArray(row?.seller_names) ? row.seller_names : [],
+    sellerIds,
+    assignedDriver: paymentDetails.assignedDriver
+      ? String(paymentDetails.assignedDriver)
+      : undefined,
+    stockConfirmed: Boolean(row?.stock_confirmed),
+    reservationExpiresAt: row?.reservation_expires_at
+      ? String(row.reservation_expires_at)
+      : undefined,
+    sellerId: sellerIds[0],
+    affiliateCode: paymentDetails.affiliateCode
+      ? String(paymentDetails.affiliateCode)
+      : undefined,
+    affiliateCommissionAOA:
+      paymentDetails.affiliateCommissionAOA !== undefined
+        ? Number(paymentDetails.affiliateCommissionAOA)
+        : 0,
+    platformCommissionAOA: Number(row?.commission_amount_aoa ?? 0),
+    sellerNetAOA: Number(row?.seller_payout_amount_aoa ?? 0),
+    commissionRateApplied:
+      row?.commission_rate_applied !== null && row?.commission_rate_applied !== undefined
+        ? Number(row.commission_rate_applied)
+        : null,
+    requiresCommissionReview: Boolean(row?.requires_commission_review),
+    commissionBreakdown: Array.isArray(row?.commission_breakdown)
+      ? row.commission_breakdown
+      : [],
+  };
+}
+
+export interface FetchAdminOperationalDataResult {
+  configured: boolean;
+  ok: boolean;
+  error?: string;
+  partialErrors: string[];
+  snapshot: AdminOperationalSnapshot | null;
+}
+
+/**
+ * Fetches real operational and financial records directly from Supabase SQL tables.
+ * Never returns mock or fallback values on query errors.
+ */
+export async function fetchAdminOperationalData(options?: {
+  includeFinancials?: boolean;
+}): Promise<FetchAdminOperationalDataResult> {
+  if (!isSupabaseConfigured()) {
+    return {
+      configured: false,
+      ok: false,
+      error: "Supabase não configurado neste ambiente.",
+      partialErrors: [],
+      snapshot: null,
+    };
+  }
+
+  const includeFinancials = options?.includeFinancials !== false;
+
+  try {
+    const [
+      bookingsRes,
+      ordersRes,
+      productsRes,
+      profilesRes,
+      partnersRes,
+      professionalsRes,
+      servicesRes,
+      commissionRulesRes,
+      walletsRes,
+      walletTxRes,
+    ] = await Promise.all([
+      supabase.from("bookings").select("*").order("created_at", { ascending: false }),
+      supabase.from("product_orders").select("*").order("created_at", { ascending: false }),
+      getSupabaseProductsDetailed({ includeUnavailable: true }),
+      supabase
+        .from("profiles")
+        .select("id, email, full_name, phone, role, province, municipio, bairro, created_at")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("partner_profiles")
+        .select(
+          "id, company_name, commercial_name, nif, phone, email, province, municipio, address, commission_rate, is_verified, created_at"
+        )
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("professional_profiles")
+        .select(
+          "id, full_name, specialties, phone, email, province, municipio, is_available, is_verified, rating, reviews_count, created_at"
+        )
+        .order("created_at", { ascending: false }),
+      supabase.from("services").select("id", { count: "exact", head: true }),
+      includeFinancials
+        ? supabase
+            .from("commission_rules")
+            .select("*")
+            .order("updated_at", { ascending: false })
+        : Promise.resolve({ data: [], error: null }),
+      includeFinancials
+        ? supabase.from("wallets").select("user_id, balance_aoa, updated_at")
+        : Promise.resolve({ data: [], error: null }),
+      includeFinancials
+        ? supabase
+            .from("wallet_transactions")
+            .select("id", { count: "exact", head: true })
+        : Promise.resolve({ count: 0, error: null }),
+    ]);
+
+    const partialErrors: string[] = [];
+    if (bookingsRes.error) partialErrors.push(`bookings: ${bookingsRes.error.message}`);
+    if (ordersRes.error) partialErrors.push(`product_orders: ${ordersRes.error.message}`);
+    if (!productsRes.ok && productsRes.error) {
+      partialErrors.push(`products: ${productsRes.error}`);
+    }
+    if (profilesRes.error) partialErrors.push(`profiles: ${profilesRes.error.message}`);
+    if (partnersRes.error) partialErrors.push(`partner_profiles: ${partnersRes.error.message}`);
+    if (professionalsRes.error) {
+      partialErrors.push(`professional_profiles: ${professionalsRes.error.message}`);
+    }
+    if (servicesRes.error) partialErrors.push(`services: ${servicesRes.error.message}`);
+    if (includeFinancials) {
+      if (commissionRulesRes.error) {
+        partialErrors.push(`commission_rules: ${commissionRulesRes.error.message}`);
+      }
+      if (walletsRes.error) partialErrors.push(`wallets: ${walletsRes.error.message}`);
+      if (walletTxRes.error) {
+        partialErrors.push(`wallet_transactions: ${walletTxRes.error.message}`);
+      }
+    }
+
+    // If core operational tables both failed, treat as explicit query failure
+    if (bookingsRes.error && ordersRes.error && profilesRes.error) {
+      return {
+        configured: true,
+        ok: false,
+        error: `Falha ao consultar tabelas operacionais no Supabase: ${partialErrors.join(" | ")}`,
+        partialErrors,
+        snapshot: null,
+      };
+    }
+
+    const snapshot: AdminOperationalSnapshot = {
+      bookings: Array.isArray(bookingsRes.data)
+        ? bookingsRes.data.map(mapDbBookingRowToRecord)
+        : [],
+      productOrders: Array.isArray(ordersRes.data)
+        ? ordersRes.data.map(mapDbOrderRowToRecord)
+        : [],
+      products: productsRes.ok ? productsRes.products : [],
+      profiles: Array.isArray(profilesRes.data)
+        ? (profilesRes.data as AdminProfileRow[])
+        : [],
+      partnerProfiles: Array.isArray(partnersRes.data)
+        ? (partnersRes.data as AdminPartnerProfileRow[])
+        : [],
+      professionalProfiles: Array.isArray(professionalsRes.data)
+        ? (professionalsRes.data as AdminProfessionalProfileRow[])
+        : [],
+      servicesCount: typeof servicesRes.count === "number" ? servicesRes.count : 0,
+      commissionRules: Array.isArray(commissionRulesRes.data)
+        ? (commissionRulesRes.data as AdminCommissionRuleRow[])
+        : [],
+      wallets: Array.isArray(walletsRes.data)
+        ? (walletsRes.data as AdminWalletRow[]).map((w) => ({
+            user_id: String(w.user_id),
+            balance_aoa: Number(w.balance_aoa ?? 0),
+            updated_at: w.updated_at,
+          }))
+        : [],
+      walletTransactionsCount:
+        typeof (walletTxRes as any)?.count === "number" ? (walletTxRes as any).count : 0,
+      loadedAt: new Date().toISOString(),
+    };
+
+    return {
+      configured: true,
+      ok: true,
+      partialErrors,
+      snapshot,
+    };
+  } catch (err: any) {
+    return {
+      configured: true,
+      ok: false,
+      error: err?.message || "Erro inesperado ao carregar dados reais do Supabase.",
+      partialErrors: [],
+      snapshot: null,
+    };
   }
 }
