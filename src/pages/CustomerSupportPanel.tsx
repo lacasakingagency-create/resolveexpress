@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Icon, Btn, Field, inputCls, selectCls } from "../ui/kit";
+import { Icon, Btn, Field, Empty, inputCls, selectCls } from "../ui/kit";
 import {
   useStore,
   saveAdminStateAsync,
@@ -555,11 +555,25 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
               {/* Lista dos Tickets Filtrados */}
               <div className="space-y-3">
                 {filteredTickets.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 p-12 text-center bg-white dark:bg-slate-900">
-                    <Icon name="Inbox" className="size-10 text-slate-400 mx-auto mb-2" />
-                    <p className="font-bold text-sm text-primary dark:text-white">Nenhum ticket encontrado</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Tente ajustar os termos de pesquisa ou filtros.</p>
-                  </div>
+                  <Empty
+                    icon="Inbox"
+                    title={
+                      (store.supportTickets || []).length === 0
+                        ? "Sem tickets de suporte registados"
+                        : "Nenhum ticket encontrado"
+                    }
+                    text={
+                      (store.supportTickets || []).length === 0
+                        ? "Ainda não existem atendimentos registados. Abra o primeiro ticket para começar."
+                        : "Tente ajustar os termos de pesquisa ou filtros."
+                    }
+                  >
+                    {(store.supportTickets || []).length === 0 && (
+                      <Btn kind="action" onClick={() => setActiveTab("novo")}>
+                        Registar Primeiro Atendimento
+                      </Btn>
+                    )}
+                  </Empty>
                 ) : (
                   filteredTickets.map((ticket) => {
                     const isSelected = activeTicket?.id === ticket.id;
@@ -938,15 +952,28 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {store.supportTickets
-                  .filter(
+                {(() => {
+                  const complaintTickets = (store.supportTickets || []).filter(
                     (t) =>
                       t.category === "Reclamações de serviços" ||
                       t.category === "Reembolsos" ||
                       t.category === "Cancelamentos" ||
                       t.category === "Problemas com produtos"
-                  )
-                  .map((t) => (
+                  );
+                  if (complaintTickets.length === 0) {
+                    return (
+                      <Empty
+                        icon="RefreshCw"
+                        title="Nenhuma reclamação ou devolução registada"
+                        text="Os processos de garantia, trocas e reembolsos registados no atendimento aparecerão aqui."
+                      >
+                        <Btn kind="action" onClick={() => setActiveTab("novo")}>
+                          Registar Atendimento
+                        </Btn>
+                      </Empty>
+                    );
+                  }
+                  return complaintTickets.map((t) => (
                     <div key={t.id} className="py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
@@ -991,7 +1018,8 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
                         </button>
                       </div>
                     </div>
-                  ))}
+                  ));
+                })()}
               </div>
             </div>
           </div>

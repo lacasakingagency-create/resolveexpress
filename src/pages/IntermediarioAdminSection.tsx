@@ -206,8 +206,17 @@ export function IntermediarioAdminSection() {
             </span>
           </div>
 
-          <div className="divide-y divide-border">
-            {listings.map((item) => {
+          {listings.length === 0 ? (
+            <div className="p-8">
+              <Empty
+                icon="Briefcase"
+                title="Sem anúncios de intermediação"
+                text="Nenhum bem material publicado ainda. Novos anúncios submetidos na plataforma de Intermediário aparecerão aqui."
+              />
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {listings.map((item) => {
               const catObj = categories.find((c) => c.id === item.categoryId);
               return (
                 <div key={item.id} className="p-4 flex flex-col md:flex-row items-start justify-between gap-4 hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition">
@@ -328,9 +337,10 @@ export function IntermediarioAdminSection() {
                     </button>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -379,8 +389,17 @@ export function IntermediarioAdminSection() {
             </span>
           </div>
 
-          <div className="divide-y divide-border">
-            {negotiations.map((neg) => {
+          {negotiations.length === 0 ? (
+            <div className="p-8">
+              <Empty
+                icon="FileCheck"
+                title="Sem negociações em andamento"
+                text="Nenhuma proposta ou processo de intermediação registado até ao momento."
+              />
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {negotiations.map((neg) => {
               const listing = listings.find((l) => l.id === neg.listingId);
               return (
                 <div key={neg.id} className="p-4 flex flex-col md:flex-row items-start justify-between gap-4 hover:bg-slate-50/50 transition">
@@ -448,9 +467,10 @@ export function IntermediarioAdminSection() {
                     )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

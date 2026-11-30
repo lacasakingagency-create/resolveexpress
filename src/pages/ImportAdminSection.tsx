@@ -204,8 +204,12 @@ export function ImportAdminSection() {
             </div>
 
             {virtualCards.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                Nenhum pedido de cartão virtual registado no momento.
+              <div className="p-6">
+                <Empty
+                  icon="CreditCard"
+                  title="Sem solicitações de cartões virtuais"
+                  text="Nenhum pedido de assistência para emissão ou carregamento de cartão virtual registado no momento."
+                />
               </div>
             ) : (
               <div className="divide-y divide-border">
@@ -316,8 +320,12 @@ export function ImportAdminSection() {
             </div>
 
             {importQuotes.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                Nenhum pedido de importação registado no momento.
+              <div className="p-6">
+                <Empty
+                  icon="Globe"
+                  title="Sem cotações de importação"
+                  text="Nenhum pedido de importação sob encomenda registado no momento."
+                />
               </div>
             ) : (
               <div className="divide-y divide-border">

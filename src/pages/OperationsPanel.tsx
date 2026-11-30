@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Icon, Btn, Field, inputCls, selectCls } from "../ui/kit";
+import { Icon, Btn, Field, Empty, inputCls, selectCls } from "../ui/kit";
 import {
   useStore,
   saveAdminStateAsync,
@@ -865,15 +865,30 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-2">
-                {liveBookings
-                  .filter(
+                {(() => {
+                  const filteredBookings = liveBookings.filter(
                     (b) =>
                       !searchQuery ||
                       b.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
                       b.service.toLowerCase().includes(searchQuery.toLowerCase()) ||
                       b.customer.toLowerCase().includes(searchQuery.toLowerCase())
-                  )
-                  .map((b) => (
+                  );
+                  if (filteredBookings.length === 0) {
+                    return (
+                      <div className="py-4">
+                        <Empty
+                          icon="ClipboardList"
+                          title="Sem agendamentos de serviços"
+                          text={
+                            searchQuery
+                              ? "Nenhum agendamento corresponde ao filtro aplicado."
+                              : "Quando houver agendamentos de serviços registados, aparecerão aqui para alocação técnica."
+                          }
+                        />
+                      </div>
+                    );
+                  }
+                  return filteredBookings.map((b) => (
                     <div key={b.id} className="py-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex items-center gap-2">
@@ -963,7 +978,8 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                         </a>
                       </div>
                     </div>
-                  ))}
+                  ));
+                })()}
               </div>
             </div>
           </div>
@@ -985,7 +1001,16 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-2">
-                {liveOrders.map((ord) => (
+                {liveOrders.length === 0 ? (
+                  <div className="py-4">
+                    <Empty
+                      icon="Truck"
+                      title="Sem encomendas para despacho"
+                      text="Quando houver encomendas de produtos registadas, aparecerão aqui para atribuição de estafetas."
+                    />
+                  </div>
+                ) : (
+                  liveOrders.map((ord) => (
                   <div key={ord.id} className="py-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -1078,7 +1103,8 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                       </a>
                     </div>
                   </div>
-                ))}
+                ))
+                )}
               </div>
             </div>
           </div>
@@ -1097,6 +1123,13 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                 </p>
               </div>
 
+              {store.sellers.length === 0 ? (
+                <Empty
+                  icon="Store"
+                  title="Sem lojas registadas na Praça"
+                  text="Nenhuma loja ou vendedor registado para monitorização."
+                />
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {store.sellers.map((s) => {
                   const sellerOrderCount = liveOrders.filter(
@@ -1138,6 +1171,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                   );
                 })}
               </div>
+              )}
             </div>
           </div>
         )}
@@ -1156,7 +1190,16 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-2">
-                {store.importQuotes.map((q) => (
+                {store.importQuotes.length === 0 ? (
+                  <div className="py-4">
+                    <Empty
+                      icon="Globe"
+                      title="Sem cargas ou cotações de importação"
+                      text="Os pedidos de importação internacional registados aparecerão aqui para rastreio."
+                    />
+                  </div>
+                ) : (
+                  store.importQuotes.map((q) => (
                   <div key={q.id} className="py-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -1221,7 +1264,8 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                       </a>
                     </div>
                   </div>
-                ))}
+                ))
+                )}
               </div>
             </div>
           </div>
@@ -1240,6 +1284,15 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                 </p>
               </div>
 
+              {store.intermediaryListings.length === 0 ? (
+                <div className="mt-4">
+                  <Empty
+                    icon="ShieldCheck"
+                    title="Sem bens materiais para vistoria"
+                    text="Nenhum anúncio de intermediação registado para inspeção técnica."
+                  />
+                </div>
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                 {store.intermediaryListings.map((item) => (
                   <div key={item.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/50 dark:bg-slate-800/40 flex gap-3.5 items-start">
@@ -1300,6 +1353,7 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                   </div>
                 ))}
               </div>
+              )}
             </div>
           </div>
         )}
@@ -1329,7 +1383,20 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-2">
-                {(store.operationalOccurrences || []).map((occ) => (
+                {(store.operationalOccurrences || []).length === 0 ? (
+                  <div className="py-4">
+                    <Empty
+                      icon="AlertTriangle"
+                      title="Sem ocorrências operacionais"
+                      text="Nenhuma ocorrência de campo registada no momento."
+                    >
+                      <Btn kind="action" onClick={() => setShowOccurrenceModal(true)}>
+                        Registar Primeira Ocorrência
+                      </Btn>
+                    </Empty>
+                  </div>
+                ) : (
+                  (store.operationalOccurrences || []).map((occ) => (
                   <div key={occ.id} className="py-4 space-y-2">
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <div className="flex items-center gap-2">
@@ -1409,7 +1476,8 @@ export function OperationsPanel({ initialTab }: { initialTab?: string }) {
                       </div>
                     </div>
                   </div>
-                ))}
+                ))
+                )}
               </div>
             </div>
           </div>

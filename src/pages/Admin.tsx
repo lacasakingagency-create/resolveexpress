@@ -3407,28 +3407,36 @@ export function Admin({ initialTab }: { initialTab?: string }) {
           </div>
 
           {/* Employee list */}
-          <div className="grid gap-3 @3xl:grid-cols-3">
-            {store.employees.map((emp) => (
-              <div
-                key={emp.id}
-                className="rounded-[var(--radius)] border border-border bg-paper p-4"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground font-black text-sm">
-                    {emp.name.slice(0, 2).toUpperCase()}
-                  </span>
-                  <div>
-                    <p className="font-bold text-primary">{emp.name}</p>
-                    <p className="text-xs text-muted-foreground">{emp.role}</p>
+          {store.employees.length === 0 ? (
+            <Empty
+              icon="Users"
+              title="Sem funcionários registados"
+              text="Nenhum colaborador próprio registado. Utilize o formulário acima para adicionar o primeiro funcionário."
+            />
+          ) : (
+            <div className="grid gap-3 @3xl:grid-cols-3">
+              {store.employees.map((emp) => (
+                <div
+                  key={emp.id}
+                  className="rounded-[var(--radius)] border border-border bg-paper p-4"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground font-black text-sm">
+                      {emp.name.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div>
+                      <p className="font-bold text-primary">{emp.name}</p>
+                      <p className="text-xs text-muted-foreground">{emp.role}</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 pt-3 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
+                    <span>📞 +244 {emp.phone}</span>
+                    <span className="text-ok font-semibold">Ativo em Huambo</span>
                   </div>
                 </div>
-                <div className="mt-3 pt-3 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
-                  <span>📞 +244 {emp.phone}</span>
-                  <span className="text-ok font-semibold">Ativo em Huambo</span>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -3478,35 +3486,43 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             </Btn>
           </div>
 
-          <div className="space-y-3">
-            {store.contracts.map((c) => (
-              <div
-                key={c.id}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-paper p-5"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-primary">{c.id}</span>
-                    <span className="rounded-full bg-ok/10 text-ok px-2.5 py-0.5 text-xs font-bold">
-                      {c.status}
+          {store.contracts.length === 0 ? (
+            <Empty
+              icon="FileText"
+              title="Sem contratos B2B registados"
+              text="Nenhum contrato empresarial ativo. Utilize o formulário acima para criar o primeiro contrato."
+            />
+          ) : (
+            <div className="space-y-3">
+              {store.contracts.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-paper p-5"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-primary">{c.id}</span>
+                      <span className="rounded-full bg-ok/10 text-ok px-2.5 py-0.5 text-xs font-bold">
+                        {c.status}
+                      </span>
+                    </div>
+                    <h4 className="font-display font-bold text-lg text-primary mt-1">
+                      {c.companyName} (NIF: {c.nif})
+                    </h4>
+                    <p className="text-xs text-muted-foreground">
+                      Contacto: {c.contactName} · Serviços: {c.services.join(", ")}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-xs text-muted-foreground block">Faturação Mensal</span>
+                    <span className="font-display text-xl font-black text-primary">
+                      {formatCurrency(c.monthlyValueAOA, store.currency)}
                     </span>
                   </div>
-                  <h4 className="font-display font-bold text-lg text-primary mt-1">
-                    {c.companyName} (NIF: {c.nif})
-                  </h4>
-                  <p className="text-xs text-muted-foreground">
-                    Contacto: {c.contactName} · Serviços: {c.services.join(", ")}
-                  </p>
                 </div>
-                <div className="text-right">
-                  <span className="text-xs text-muted-foreground block">Faturação Mensal</span>
-                  <span className="font-display text-xl font-black text-primary">
-                    {formatCurrency(c.monthlyValueAOA, store.currency)}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -3558,27 +3574,35 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             </Btn>
           </div>
 
-          <div className="grid gap-3 @3xl:grid-cols-3">
-            {store.coupons.map((cp) => (
-              <div
-                key={cp.code}
-                className="rounded-[var(--radius)] border border-dashed border-border bg-paper p-4"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-base font-black text-action bg-action/10 px-2.5 py-1 rounded">
-                    {cp.code}
-                  </span>
-                  <span className="text-xs font-bold text-ok">Ativo</span>
+          {store.coupons.length === 0 ? (
+            <Empty
+              icon="Tag"
+              title="Sem cupons ativos"
+              text="Nenhum cupom promocional registado. Utilize o formulário acima para ativar o primeiro cupom."
+            />
+          ) : (
+            <div className="grid gap-3 @3xl:grid-cols-3">
+              {store.coupons.map((cp) => (
+                <div
+                  key={cp.code}
+                  className="rounded-[var(--radius)] border border-dashed border-border bg-paper p-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-base font-black text-action bg-action/10 px-2.5 py-1 rounded">
+                      {cp.code}
+                    </span>
+                    <span className="text-xs font-bold text-ok">Ativo</span>
+                  </div>
+                  <p className="text-sm font-semibold mt-2">{cp.description}</p>
+                  {cp.discountPercent && (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {cp.discountPercent}% de desconto em qualquer serviço
+                    </p>
+                  )}
                 </div>
-                <p className="text-sm font-semibold mt-2">{cp.description}</p>
-                {cp.discountPercent && (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {cp.discountPercent}% de desconto em qualquer serviço
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -3626,54 +3650,66 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             </Btn>
           </div>
 
-          <div className="space-y-3">
-            {store.supportTickets.map((t) => (
-              <div
-                key={t.id}
-                className="rounded-[var(--radius)] border border-border bg-paper p-5"
-              >
-                <div className="flex items-center justify-between border-b border-border pb-2 mb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-primary">{t.id}</span>
-                    <span
-                      className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                        t.status === "Resolvido"
-                          ? "bg-ok/10 text-ok"
-                          : "bg-warn/20 text-warn"
-                      }`}
-                    >
-                      {t.status}
+          {store.supportTickets.length === 0 ? (
+            <Empty
+              icon="Headset"
+              title="Sem tickets de suporte registados"
+              text="Os chamados abertos pelos clientes ou na Central Multicanal de Apoio aparecerão aqui."
+            >
+              <Btn kind="action" onClick={() => go("/apoio")}>
+                Registar Atendimento no Apoio
+              </Btn>
+            </Empty>
+          ) : (
+            <div className="space-y-3">
+              {store.supportTickets.map((t) => (
+                <div
+                  key={t.id}
+                  className="rounded-[var(--radius)] border border-border bg-paper p-5"
+                >
+                  <div className="flex items-center justify-between border-b border-border pb-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-primary">{t.id}</span>
+                      <span
+                        className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                          t.status === "Resolvido"
+                            ? "bg-ok/10 text-ok"
+                            : "bg-warn/20 text-warn"
+                        }`}
+                      >
+                        {t.status}
+                      </span>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      Cliente: {t.customerName} (+244 {t.customerPhone})
                     </span>
                   </div>
-                  <span className="text-xs text-muted-foreground">
-                    Cliente: {t.customerName} (+244 {t.customerPhone})
-                  </span>
+
+                  <h4 className="font-bold text-base">{t.subject}</h4>
+                  <p className="text-sm text-muted-foreground mt-1">{t.message}</p>
+
+                  {t.response ? (
+                    <div className="mt-3 rounded-[var(--radius)] bg-mist p-3 text-sm">
+                      <span className="text-xs font-bold text-action block uppercase mb-0.5">
+                        Resposta oficial fornecida:
+                      </span>
+                      {t.response}
+                    </div>
+                  ) : (
+                    <div className="mt-3 flex gap-2">
+                      <Btn
+                        kind="ink"
+                        className="min-h-9 text-xs"
+                        onClick={() => setReplyTicketId(t.id)}
+                      >
+                        Responder ao Cliente
+                      </Btn>
+                    </div>
+                  )}
                 </div>
-
-                <h4 className="font-bold text-base">{t.subject}</h4>
-                <p className="text-sm text-muted-foreground mt-1">{t.message}</p>
-
-                {t.response ? (
-                  <div className="mt-3 rounded-[var(--radius)] bg-mist p-3 text-sm">
-                    <span className="text-xs font-bold text-action block uppercase mb-0.5">
-                      Resposta oficial fornecida:
-                    </span>
-                    {t.response}
-                  </div>
-                ) : (
-                  <div className="mt-3 flex gap-2">
-                    <Btn
-                      kind="ink"
-                      className="min-h-9 text-xs"
-                      onClick={() => setReplyTicketId(t.id)}
-                    >
-                      Responder ao Cliente
-                    </Btn>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -5905,13 +5941,15 @@ export function Admin({ initialTab }: { initialTab?: string }) {
           </div>
 
           {store.registeredPartners.length === 0 ? (
-            <div className="rounded-[var(--radius)] border border-border bg-paper p-12 text-center">
-              <Icon name="Building2" className="mx-auto size-12 text-muted-foreground/40 mb-3" />
-              <p className="font-display font-bold text-lg text-primary">Nenhuma empresa parceira registada</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Novos registos submetidos em "Sou uma Empresa Parceira" aparecerão aqui para verificação e aprovação.
-              </p>
-            </div>
+            <Empty
+              icon="Building2"
+              title="Nenhuma empresa parceira registada"
+              text='Novos registos submetidos em "Sou uma Empresa Parceira" aparecerão aqui para verificação e aprovação.'
+            >
+              <Btn kind="action" onClick={() => go("/cadastro/empresa")}>
+                Registar Primeira Empresa Parceira
+              </Btn>
+            </Empty>
           ) : (
             <div className="space-y-4">
               {store.registeredPartners.map((company) => (

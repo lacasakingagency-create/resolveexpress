@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Icon } from "../ui/kit";
+import { Icon, Empty } from "../ui/kit";
 import { useStore, kz, saveAdminStateAsync, type ProductOrderRecord } from "../lib/store";
 import { computePracaMetrics } from "../lib/adminMetrics";
 import {
@@ -995,22 +995,29 @@ export function PracaAdminSection({
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider">
-                <tr>
-                  <th className="p-3">Loja / Vendedor</th>
-                  <th className="p-3">Tipo</th>
-                  <th className="p-3">Contacto</th>
-                  <th className="p-3">Localização</th>
-                  <th className="p-3">Vendas (Qtd / Kz)</th>
-                  <th className="p-3">Saldo Líquido</th>
-                  <th className="p-3">Estado</th>
-                  <th className="p-3 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(store.sellers || []).map((seller) => (
+          {(store.sellers || []).length === 0 ? (
+            <Empty
+              icon="Store"
+              title="Nenhum vendedor registado na Praça"
+              text="As lojas e comerciantes registados na Praça aparecerão aqui para gestão e acompanhamento."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider">
+                  <tr>
+                    <th className="p-3">Loja / Vendedor</th>
+                    <th className="p-3">Tipo</th>
+                    <th className="p-3">Contacto</th>
+                    <th className="p-3">Localização</th>
+                    <th className="p-3">Vendas (Qtd / Kz)</th>
+                    <th className="p-3">Saldo Líquido</th>
+                    <th className="p-3">Estado</th>
+                    <th className="p-3 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(store.sellers || []).map((seller) => (
                   <tr key={seller.id} className="hover:bg-slate-50/60">
                     <td className="p-3">
                       <div className="flex items-center gap-2.5">
@@ -1088,10 +1095,11 @@ export function PracaAdminSection({
                       </div>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -2070,23 +2078,30 @@ export function PracaAdminSection({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider">
-                <tr>
-                  <th className="p-3">Afiliado</th>
-                  <th className="p-3">Código Ref</th>
-                  <th className="p-3">Contacto</th>
-                  <th className="p-3">Cliques</th>
-                  <th className="p-3">Vendas</th>
-                  <th className="p-3">Volume Gerado</th>
-                  <th className="p-3">Comissão Ganha</th>
-                  <th className="p-3">Saldo Disponível</th>
-                  <th className="p-3">Estado</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(store.affiliates || []).map((aff) => (
+          {(store.affiliates || []).length === 0 ? (
+            <Empty
+              icon="Users"
+              title="Nenhum afiliado registado"
+              text="Quando divulgadores aderirem ao programa de afiliados da Praça, os registos e conversões aparecerão aqui."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider">
+                  <tr>
+                    <th className="p-3">Afiliado</th>
+                    <th className="p-3">Código Ref</th>
+                    <th className="p-3">Contacto</th>
+                    <th className="p-3">Cliques</th>
+                    <th className="p-3">Vendas</th>
+                    <th className="p-3">Volume Gerado</th>
+                    <th className="p-3">Comissão Ganha</th>
+                    <th className="p-3">Saldo Disponível</th>
+                    <th className="p-3">Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(store.affiliates || []).map((aff) => (
                   <tr key={aff.id} className="hover:bg-slate-50/60">
                     <td className="p-3">
                       <p className="font-bold text-slate-900">{aff.name}</p>
@@ -2109,10 +2124,11 @@ export function PracaAdminSection({
                       </span>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -2268,22 +2284,29 @@ export function PracaAdminSection({
             </p>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider">
-                <tr>
-                  <th className="p-3">Beneficiário</th>
-                  <th className="p-3">Tipo</th>
-                  <th className="p-3">Banco & IBAN</th>
-                  <th className="p-3">Titular</th>
-                  <th className="p-3">Valor Solicitado</th>
-                  <th className="p-3">Data</th>
-                  <th className="p-3">Estado</th>
-                  <th className="p-3 text-right">Ação</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(store.pracaPayoutRequests || []).map((pay) => (
+          {(store.pracaPayoutRequests || []).length === 0 ? (
+            <Empty
+              icon="Landmark"
+              title="Sem solicitações de pagamento"
+              text="Nenhuma solicitação de levantamento para IBAN registada no momento."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider">
+                  <tr>
+                    <th className="p-3">Beneficiário</th>
+                    <th className="p-3">Tipo</th>
+                    <th className="p-3">Banco & IBAN</th>
+                    <th className="p-3">Titular</th>
+                    <th className="p-3">Valor Solicitado</th>
+                    <th className="p-3">Data</th>
+                    <th className="p-3">Estado</th>
+                    <th className="p-3 text-right">Ação</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(store.pracaPayoutRequests || []).map((pay) => (
                   <tr key={pay.id} className="hover:bg-slate-50/60 font-mono">
                     <td className="p-3 font-sans font-bold text-slate-900">
                       {pay.storeOrAffiliateName || pay.requesterName}
@@ -2325,10 +2348,11 @@ export function PracaAdminSection({
                       )}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>
