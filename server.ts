@@ -21,12 +21,14 @@ import {
   ADMIN_DB_ROLES,
   IMAGE_MGMT_DB_ROLES,
   filterPublicSharedState,
+  filterUserScopedSharedState,
   filterStateKeysForRole,
   validateAndDecodeDataUrl,
   extractPublicAssetStoragePath,
   checkRateLimit,
   getClientIp,
 } from "./api/_supabase.js";
+import { handlePortalAction, handleAdminReset } from "./api/_portalHandlers.js";
 
 dotenv.config();
 
@@ -211,11 +213,15 @@ async function createServer() {
     res.setHeader("Expires", "0");
 
     let isStaff = false;
+    let verifiedAuthUser: { userId: string; email: string } | null = null;
     if (supabaseServerConfigured) {
       if (getBearerToken(req)) {
         const auth = await verifyRequestAuth(req);
-        if (auth.ok && STAFF_DB_ROLES.has(auth.dbRole)) {
-          isStaff = true;
+        if (auth.ok) {
+          verifiedAuthUser = { userId: auth.userId, email: auth.email };
+          if (STAFF_DB_ROLES.has(auth.dbRole)) {
+            isStaff = true;
+          }
         }
       }
     } else {
@@ -233,7 +239,11 @@ async function createServer() {
 
     return res.json({
       ok: true,
-      state: isStaff ? loaded.state : filterPublicSharedState(loaded.state),
+      state: isStaff
+        ? loaded.state
+        : verifiedAuthUser
+        ? filterUserScopedSharedState(loaded.state, verifiedAuthUser)
+        : filterPublicSharedState(loaded.state),
       timestamp: new Date().toISOString(),
     });
   });
@@ -531,6 +541,20 @@ async function createServer() {
         error: "Falha na gravação administrativa",
       });
     }
+  });
+
+  // POST /api/portal-action
+  app.post("/api/portal-action", async (req, res) => {
+    return await handlePortalAction(req, res, {
+      onSettingsUpdated: (merged) => broadcastSharedStateUpdate(merged),
+    });
+  });
+
+  // POST /api/admin-reset
+  app.post("/api/admin-reset", async (req, res) => {
+    return await handleAdminReset(req, res, {
+      onSettingsUpdated: (merged) => broadcastSharedStateUpdate(merged),
+    });
   });
 
   // POST /api/upload-image

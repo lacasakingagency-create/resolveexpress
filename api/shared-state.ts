@@ -5,6 +5,7 @@ import {
   STAFF_DB_ROLES,
   ADMIN_DB_ROLES,
   filterPublicSharedState,
+  filterUserScopedSharedState,
   filterStateKeysForRole,
   setApiCorsHeaders,
 } from "./_supabase.js";
@@ -32,10 +33,14 @@ export default async function handler(req: any, res: any) {
     }
 
     let isVerifiedStaff = false;
+    let verifiedAuthUser: { userId: string; email: string } | null = null;
     if (getBearerToken(req)) {
       const auth = await verifyRequestAuth(req);
-      if (auth.ok && STAFF_DB_ROLES.has(auth.dbRole)) {
-        isVerifiedStaff = true;
+      if (auth.ok) {
+        verifiedAuthUser = { userId: auth.userId, email: auth.email };
+        if (STAFF_DB_ROLES.has(auth.dbRole)) {
+          isVerifiedStaff = true;
+        }
       }
     }
 
@@ -58,7 +63,11 @@ export default async function handler(req: any, res: any) {
 
     return res.status(200).json({
       ok: true,
-      state: isVerifiedStaff ? rawState : filterPublicSharedState(rawState),
+      state: isVerifiedStaff
+        ? rawState
+        : verifiedAuthUser
+        ? filterUserScopedSharedState(rawState, verifiedAuthUser)
+        : filterPublicSharedState(rawState),
       timestamp: data?.updated_at || new Date().toISOString(),
     });
   }

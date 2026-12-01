@@ -1151,6 +1151,7 @@ export async function updateSupabaseOrderStatus(
   patch: {
     orderStatus?: ProductOrderRecord["orderStatus"];
     paymentStatus?: string;
+    assignedDriver?: string;
   }
 ): Promise<{ ok: boolean; error?: string }> {
   if (!isSupabaseConfigured()) {
@@ -1163,6 +1164,21 @@ export async function updateSupabaseOrderStatus(
     if (patch.orderStatus !== undefined) updatePayload.order_status = patch.orderStatus;
     if (patch.paymentStatus !== undefined) {
       updatePayload.payment_status = mapOrderPaymentStatusForDb(patch.paymentStatus);
+    }
+    if (patch.assignedDriver !== undefined) {
+      const { data: existingRow } = await supabase
+        .from("product_orders")
+        .select("payment_details")
+        .eq("id", id)
+        .maybeSingle();
+      const existingDetails =
+        existingRow?.payment_details && typeof existingRow.payment_details === "object"
+          ? existingRow.payment_details
+          : {};
+      updatePayload.payment_details = {
+        ...existingDetails,
+        assignedDriver: patch.assignedDriver,
+      };
     }
 
     const { error } = await supabase.from("product_orders").update(updatePayload).eq("id", id);
@@ -2606,6 +2622,10 @@ export function mapDbBookingRowToRecord(row: any): BookingRecord {
     phone: String(row?.customer_phone || ""),
     assignedTo: row?.assigned_to ? String(row.assigned_to) : undefined,
     partnerId: row?.partner_id ? String(row.partner_id) : undefined,
+    rating:
+      typeof paymentDetails.rating === "number" ? Number(paymentDetails.rating) : undefined,
+    reviewComment:
+      typeof paymentDetails.reviewComment === "string" ? paymentDetails.reviewComment : undefined,
     createdAt,
     history: Array.isArray(paymentDetails.history)
       ? paymentDetails.history
@@ -2837,6 +2857,49 @@ export async function fetchAdminOperationalData(options?: {
       error: err?.message || "Erro inesperado ao carregar dados reais do Supabase.",
       partialErrors: [],
       snapshot: null,
+    };
+  }
+}
+
+/**
+ * Fetches bookings & product_orders permitted under RLS for the currently signed-in portal user.
+ */
+export async function fetchPortalUserBookingsAndOrders(): Promise<{
+  ok: boolean;
+  bookings: BookingRecord[];
+  productOrders: ProductOrderRecord[];
+  error?: string;
+}> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, bookings: [], productOrders: [], error: "Supabase não está configurado." };
+  }
+  try {
+    const authState = await resolveAuthenticatedUserStrict();
+    if (!authState.ok || !authState.userId) {
+      return { ok: false, bookings: [], productOrders: [], error: authState.error };
+    }
+
+    const [bookingsRes, ordersRes] = await Promise.all([
+      supabase.from("bookings").select("*").order("created_at", { ascending: false }),
+      supabase.from("product_orders").select("*").order("created_at", { ascending: false }),
+    ]);
+
+    return {
+      ok: !bookingsRes.error || !ordersRes.error,
+      bookings: Array.isArray(bookingsRes.data)
+        ? bookingsRes.data.map(mapDbBookingRowToRecord)
+        : [],
+      productOrders: Array.isArray(ordersRes.data)
+        ? ordersRes.data.map(mapDbOrderRowToRecord)
+        : [],
+      error: bookingsRes.error?.message || ordersRes.error?.message,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      bookings: [],
+      productOrders: [],
+      error: err?.message || "Erro ao carregar pedidos do Supabase.",
     };
   }
 }

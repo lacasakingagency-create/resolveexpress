@@ -274,6 +274,82 @@ export function filterPublicSharedState(
   return filtered;
 }
 
+export function filterUserScopedSharedState(
+  state: Record<string, any> | null | undefined,
+  auth: { userId: string; email: string }
+): Record<string, any> | null {
+  const base = filterPublicSharedState(state);
+  if (!base || !state || typeof state !== "object") return base;
+
+  const uid = auth.userId;
+  const email = (auth.email || "").trim().toLowerCase();
+  const matchesOwner = (row: any, keys: string[] = ["userId", "ownerId", "sellerId", "buyerId", "requestedByUserId"]) => {
+    if (!row || typeof row !== "object") return false;
+    for (const k of keys) {
+      if (row[k] && String(row[k]) === uid) return true;
+    }
+    if (email) {
+      for (const ek of ["email", "userEmail", "customerEmail"]) {
+        if (row[ek] && String(row[ek]).trim().toLowerCase() === email) return true;
+      }
+    }
+    return false;
+  };
+
+  const mySellers = Array.isArray(state.sellers)
+    ? state.sellers.filter((s: any) => matchesOwner(s))
+    : [];
+  const mySellerIds = new Set(mySellers.map((s: any) => String(s.id)));
+
+  const myAffiliates = Array.isArray(state.affiliates)
+    ? state.affiliates.filter((a: any) => matchesOwner(a))
+    : [];
+  const myAffiliateIds = new Set(myAffiliates.map((a: any) => String(a.id)));
+
+  const myPartners = Array.isArray(state.registeredPartners)
+    ? state.registeredPartners.filter((p: any) => matchesOwner(p))
+    : [];
+  const myPartnerIds = new Set(myPartners.map((p: any) => String(p.id)));
+
+  const allOwnerIds = new Set([...mySellerIds, ...myAffiliateIds, ...myPartnerIds, uid]);
+
+  return {
+    ...base,
+    sellers: mySellers,
+    affiliates: myAffiliates,
+    registeredPartners: myPartners,
+    affiliateLinks: Array.isArray(state.affiliateLinks)
+      ? state.affiliateLinks.filter((l: any) => myAffiliateIds.has(String(l?.affiliateId || "")))
+      : [],
+    affiliateConversions: Array.isArray(state.affiliateConversions)
+      ? state.affiliateConversions.filter((c: any) => myAffiliateIds.has(String(c?.affiliateId || "")))
+      : [],
+    pracaPayoutRequests: Array.isArray(state.pracaPayoutRequests)
+      ? state.pracaPayoutRequests.filter(
+          (p: any) => matchesOwner(p) || allOwnerIds.has(String(p?.targetId || ""))
+        )
+      : [],
+    applications: Array.isArray(state.applications)
+      ? state.applications.filter((a: any) => matchesOwner(a))
+      : [],
+    employees: Array.isArray(state.employees)
+      ? state.employees.filter((e: any) => matchesOwner(e))
+      : [],
+    supportTickets: Array.isArray(state.supportTickets)
+      ? state.supportTickets.filter((t: any) => matchesOwner(t))
+      : [],
+    importQuotes: Array.isArray(state.importQuotes)
+      ? state.importQuotes.filter((q: any) => matchesOwner(q))
+      : [],
+    virtualCardRequests: Array.isArray(state.virtualCardRequests)
+      ? state.virtualCardRequests.filter((r: any) => matchesOwner(r))
+      : [],
+    intermediaryNegotiations: Array.isArray(state.intermediaryNegotiations)
+      ? state.intermediaryNegotiations.filter((n: any) => matchesOwner(n))
+      : [],
+  };
+}
+
 export function filterStateKeysForRole(
   incomingState: Record<string, any>,
   dbRole: string
