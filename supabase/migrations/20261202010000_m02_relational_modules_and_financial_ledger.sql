@@ -967,15 +967,16 @@ begin
       end loop;
     end if;
 
-    -- Migrar cupões de JSONB para public.coupons
+    -- Migrar cupões reais de JSONB para public.coupons (ignorando códigos de demonstração)
     if jsonb_typeof(v_settings->'coupons') = 'array' then
       for v_item in select * from jsonb_array_elements(v_settings->'coupons') loop
-        if nullif(trim(v_item->>'code'), '') is not null then
+        if nullif(trim(v_item->>'code'), '') is not null
+           and upper(trim(v_item->>'code')) not in ('BEMVINDO10', 'HUAMBO2026') then
           insert into public.coupons (code, discount_type, discount_value, is_active)
           values (
             upper(trim(v_item->>'code')),
             case when lower(coalesce(v_item->>'type', 'percent')) like '%fixed%' then 'FIXED_AOA' else 'PERCENT' end,
-            greatest(1, coalesce((v_item->>'discount')::numeric, (v_item->>'value')::numeric, 5)),
+            greatest(1, coalesce((v_item->>'discountPercent')::numeric, (v_item->>'discount')::numeric, (v_item->>'value')::numeric, 5)),
             coalesce((v_item->>'active')::boolean, true)
           )
           on conflict (code) do nothing;

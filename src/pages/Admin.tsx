@@ -60,6 +60,7 @@ import { ImportAdminSection } from "./ImportAdminSection";
 import { IntermediarioAdminSection } from "./IntermediarioAdminSection";
 import { computeAdminDashboardMetrics } from "../lib/adminMetrics";
 import { useAdminOperationalData } from "../lib/useAdminOperationalData";
+import { callAdminReset } from "../lib/portalApi";
 
 const STATUSES: Array<"Recebido" | "Confirmado" | "Em curso" | "Concluído" | "Cancelado"> = [
   "Recebido",
@@ -262,6 +263,15 @@ export function Admin({ initialTab }: { initialTab?: string }) {
     url: string;
     mimeType: string;
     isPrivate: boolean;
+  } | null>(null);
+  const [resetModalMode, setResetModalMode] = useState<
+    null | "ZERAR_DEMONSTRACAO" | "ZERAR_TUDO_SUPABASE"
+  >(null);
+  const [resetConfirmInput, setResetConfirmInput] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetFeedback, setResetFeedback] = useState<{
+    ok: boolean;
+    message: string;
   } | null>(null);
 
   useEffect(() => {
@@ -814,17 +824,17 @@ export function Admin({ initialTab }: { initialTab?: string }) {
   // New Employee state
   const [newEmpName, setNewEmpName] = useState("");
   const [newEmpPhone, setNewEmpPhone] = useState("");
-  const [newEmpRole, setNewEmpRole] = useState("Técnico de Limpeza & Apoio");
+  const [newEmpRole, setNewEmpRole] = useState("");
 
   // New Coupon state
   const [couponCode, setCouponCode] = useState("");
-  const [couponDiscount, setCouponDiscount] = useState(10);
+  const [couponDiscount, setCouponDiscount] = useState("");
   const [couponDesc, setCouponDesc] = useState("");
 
   // New Contract state
   const [contractCompany, setContractCompany] = useState("");
   const [contractNif, setContractNif] = useState("");
-  const [contractValue, setContractValue] = useState(250000);
+  const [contractValue, setContractValue] = useState("");
 
   // Ticket reply state
   const [replyTicketId, setReplyTicketId] = useState<string | null>(null);
@@ -918,7 +928,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
   };
 
   const handleAddEmployee = async () => {
-    if (!newEmpName.trim() || !newEmpPhone.trim()) return;
+    if (!newEmpName.trim() || !newEmpPhone.trim() || !newEmpRole.trim()) return;
     const empName = newEmpName.trim();
     const empPhone = newEmpPhone.trim();
     const empRole = newEmpRole.trim();
@@ -948,18 +958,20 @@ export function Admin({ initialTab }: { initialTab?: string }) {
     );
     setNewEmpName("");
     setNewEmpPhone("");
+    setNewEmpRole("");
   };
 
   const handleAddCoupon = async () => {
-    if (!couponCode.trim()) return;
+    const discountNum = Number(couponDiscount);
+    if (!couponCode.trim() || !Number.isFinite(discountNum) || discountNum <= 0) return;
     const code = couponCode.trim().toUpperCase();
-    const desc = couponDesc.trim() || `${couponDiscount}% de desconto`;
+    const desc = couponDesc.trim() || `${discountNum}% de desconto`;
     const ok = await executeAdminSave(
       (st) => ({
         coupons: [
           {
             code,
-            discountPercent: couponDiscount,
+            discountPercent: discountNum,
             description: desc,
             active: true,
           },
@@ -967,16 +979,18 @@ export function Admin({ initialTab }: { initialTab?: string }) {
         ],
       }),
       "Criação de Cupão Promocional",
-      `Cupão ${code} (${couponDiscount}%) ativado`
+      `Cupão ${code} (${discountNum}%) ativado`
     );
     if (ok) {
       setCouponCode("");
+      setCouponDiscount("");
       setCouponDesc("");
     }
   };
 
   const handleAddContract = async () => {
-    if (!contractCompany.trim() || !contractNif.trim()) return;
+    const monthlyVal = Number(contractValue);
+    if (!contractCompany.trim() || !contractNif.trim() || !Number.isFinite(monthlyVal) || monthlyVal <= 0) return;
     const companyName = contractCompany.trim();
     const nif = contractNif.trim();
     const ok = await executeAdminSave(
@@ -986,10 +1000,10 @@ export function Admin({ initialTab }: { initialTab?: string }) {
             id: `CTR-B2B-${Math.floor(10 + Math.random() * 90)}`,
             companyName,
             nif,
-            contactName: "Administração",
+            contactName: store.currentUser?.name || "Administração",
             phone: "",
-            services: ["Limpeza empresarial", "Manutenção comercial"],
-            monthlyValueAOA: contractValue,
+            services: [],
+            monthlyValueAOA: monthlyVal,
             status: "Ativo",
             startDate: new Date().toISOString().slice(0, 10),
           },
@@ -1002,6 +1016,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
     if (ok) {
       setContractCompany("");
       setContractNif("");
+      setContractValue("");
     }
   };
 
@@ -1685,7 +1700,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
     ["orders", `Pedidos Serviços (${adminMetrics.totalBookings})`, "ClipboardList"],
     ["productOrders", `Encomendas Produtos (${adminMetrics.totalOrders})`, "Package"],
     ["products", `Produtos Marketplace (${adminMetrics.totalProductsCount})`, "ShoppingBag"],
-    ["partners", `Empresas Parceiras (${adminMetrics.verifiedPartnersCount + adminMetrics.pendingPartnersCount + (store.registeredPartners?.length || 0)})`, "Building2"],
+    ["partners", `Empresas Parceiras (${Math.max(adminMetrics.verifiedPartnersCount + adminMetrics.pendingPartnersCount, store.registeredPartners?.length || 0)})`, "Building2"],
     ["catalog", "Catálogo Serviços", "LayoutGrid"],
     ["apps", `Candidaturas (${store.applications.length})`, "UserCheck"],
     ["employees", `Funcionários (${store.employees.length})`, "Users"],
@@ -1700,6 +1715,30 @@ export function Admin({ initialTab }: { initialTab?: string }) {
   const disabled = cat ? !!store.disabledCats[cat.id] : false;
   const supabaseDiag = getSupabaseConfigDiagnostics();
 
+  const handleExecuteAdminReset = async () => {
+    if (!resetModalMode || resetConfirmInput.trim() !== resetModalMode) return;
+    setResetBusy(true);
+    setResetFeedback(null);
+    const res = await callAdminReset(resetModalMode);
+    if (res.ok) {
+      setCommissionInput(0);
+      setConfigDirty(false);
+      await refreshAdminData();
+      setResetFeedback({
+        ok: true,
+        message: res.message || "Dados zerados com sucesso no Supabase.",
+      });
+      setResetModalMode(null);
+      setResetConfirmInput("");
+    } else {
+      setResetFeedback({
+        ok: false,
+        message: res.error || "Não foi possível concluir a limpeza no Supabase.",
+      });
+    }
+    setResetBusy(false);
+  };
+
   return (
     <div className="w-full px-4 py-8 sm:px-6 lg:px-8 xl:px-10">
       {/* Top Banner */}
@@ -1710,7 +1749,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               Painel Administrativo
             </h1>
             <span className="rounded-full bg-primary text-primary-foreground px-2.5 py-0.5 text-xs font-bold">
-              SUPER_ADMIN
+              {store.currentUser?.role || "ADMIN"}
             </span>
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
@@ -1871,15 +1910,29 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                 ? `Dados reais sincronizados do Supabase (${new Date(adminSnapshot.loadedAt).toLocaleTimeString("pt-PT")})`
                 : "Sem dados sincronizados"}
             </span>
-            <button
-              type="button"
-              onClick={() => refreshAdminData()}
-              disabled={adminDataLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-paper px-2.5 py-1 text-xs font-semibold text-primary hover:bg-mist disabled:opacity-50 cursor-pointer"
-            >
-              <Icon name="RefreshCw" className={`size-3.5 ${adminDataLoading ? "animate-spin" : ""}`} />
-              Atualizar Painel
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setResetFeedback(null);
+                  setResetConfirmInput("");
+                  setResetModalMode("ZERAR_DEMONSTRACAO");
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+              >
+                <Icon name="Trash2" className="size-3.5" />
+                Zerar Demonstração
+              </button>
+              <button
+                type="button"
+                onClick={() => refreshAdminData()}
+                disabled={adminDataLoading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-paper px-2.5 py-1 text-xs font-semibold text-primary hover:bg-mist disabled:opacity-50 cursor-pointer"
+              >
+                <Icon name="RefreshCw" className={`size-3.5 ${adminDataLoading ? "animate-spin" : ""}`} />
+                Atualizar Painel
+              </button>
+            </div>
           </div>
 
           {/* Key Financial & Operational Metrics (100% Real Supabase Data) */}
@@ -3371,21 +3424,19 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                       "Agente de Apoio ao Cliente",
                       "Técnico Eletricista",
                       "Supervisor Operacional",
-                    ].includes(newEmpRole) ? newEmpRole : "custom"}
+                    ].includes(newEmpRole) ? newEmpRole : ""}
                     onChange={(e) => {
-                      if (e.target.value !== "custom") {
-                        setNewEmpRole(e.target.value);
-                      }
+                      setNewEmpRole(e.target.value);
                     }}
                     className={inputCls}
                   >
+                    <option value="">Selecionar cargo...</option>
                     <option value="Técnico de Limpeza & Apoio">Técnico de Limpeza & Apoio</option>
                     <option value="Estafeta de Entregas & Logística">Estafeta de Entregas & Logística</option>
                     <option value="Operador de Logística & Produção">Operador de Logística & Produção</option>
                     <option value="Agente de Apoio ao Cliente">Agente de Apoio ao Cliente</option>
                     <option value="Técnico Eletricista">Técnico Eletricista</option>
                     <option value="Supervisor Operacional">Supervisor Operacional</option>
-                    <option value="custom">Outro cargo personalizado...</option>
                   </select>
                   <input
                     value={newEmpRole}
@@ -3400,7 +3451,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               kind="action"
               className="mt-4 min-h-10"
               onClick={handleAddEmployee}
-              disabled={!newEmpName.trim() || !newEmpPhone.trim()}
+              disabled={!newEmpName.trim() || !newEmpPhone.trim() || !newEmpRole.trim()}
             >
               Adicionar Funcionário
             </Btn>
@@ -3470,8 +3521,10 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               <Field label="Valor Mensal Acordado (Kz)">
                 <input
                   type="number"
+                  min={1}
                   value={contractValue}
-                  onChange={(e) => setContractValue(Number(e.target.value))}
+                  onChange={(e) => setContractValue(e.target.value)}
+                  placeholder="Ex: 250000"
                   className={inputCls}
                 />
               </Field>
@@ -3480,7 +3533,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               kind="action"
               className="mt-4 min-h-10"
               onClick={handleAddContract}
-              disabled={!contractCompany.trim() || !contractNif.trim()}
+              disabled={!contractCompany.trim() || !contractNif.trim() || Number(contractValue) <= 0}
             >
               Criar Contrato
             </Btn>
@@ -3510,7 +3563,8 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                       {c.companyName} (NIF: {c.nif})
                     </h4>
                     <p className="text-xs text-muted-foreground">
-                      Contacto: {c.contactName} · Serviços: {c.services.join(", ")}
+                      Contacto: {c.contactName}
+                      {Array.isArray(c.services) && c.services.length > 0 ? ` · Serviços: ${c.services.join(", ")}` : ""}
                     </p>
                   </div>
                   <div className="text-right">
@@ -3551,7 +3605,8 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                   min={1}
                   max={50}
                   value={couponDiscount}
-                  onChange={(e) => setCouponDiscount(Number(e.target.value))}
+                  onChange={(e) => setCouponDiscount(e.target.value)}
+                  placeholder="Ex: 15"
                   className={inputCls}
                 />
               </Field>
@@ -3568,7 +3623,7 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               kind="action"
               className="mt-4 min-h-10"
               onClick={handleAddCoupon}
-              disabled={!couponCode.trim()}
+              disabled={!couponCode.trim() || Number(couponDiscount) <= 0 || Number(couponDiscount) > 50}
             >
               Ativar Cupom
             </Btn>
@@ -4843,6 +4898,83 @@ export function Admin({ initialTab }: { initialTab?: string }) {
               da Resolve Express.”).
             </p>
           </div>
+
+          {/* Card 4: Limpeza de Dados de Demonstração & Reinicialização Segura no Supabase */}
+          <div className="rounded-[var(--radius)] border border-red-200 bg-red-50/40 p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-red-200/80 pb-3">
+              <div>
+                <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-red-700 font-mono">
+                  OPERAÇÃO REAL · LIMPEZA NO SUPABASE
+                </span>
+                <h3 className="font-display text-lg font-black text-red-950">
+                  Zerar Dados de Demonstração e Reiniciar Módulos
+                </h3>
+              </div>
+              <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
+                Apenas Administradores
+              </span>
+            </div>
+
+            <p className="text-xs text-red-900/90 leading-relaxed">
+              Elimina definitivamente os registos fictícios ou de teste armazenados no Supabase e no cache do navegador para que a plataforma aguarde apenas dados reais adicionados pela equipa e clientes. As contas de utilizadores, definições de identidade visual e contactos são preservados.
+            </p>
+
+            {resetFeedback && (
+              <div
+                className={`rounded-xl border p-3 text-xs font-bold ${
+                  resetFeedback.ok
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                    : "border-red-300 bg-red-100 text-red-900"
+                }`}
+              >
+                {resetFeedback.message}
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-red-200 bg-white p-4 space-y-2">
+                <p className="font-display text-sm font-bold text-primary">
+                  1. Zerar Módulos de Demonstração das Telas
+                </p>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Limpa Funcionários, Empresas Parceiras, Candidaturas, Contratos B2B, Cupons, Tickets de Suporte, Cartões Virtuais, Importação, Intermediação, Praça (vendedores/afiliados) e redefine comissão padrão para 0%. Mantém os produtos já adicionados.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetFeedback(null);
+                    setResetConfirmInput("");
+                    setResetModalMode("ZERAR_DEMONSTRACAO");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer"
+                >
+                  <Icon name="Trash2" className="size-3.5" />
+                  Zerar Dados de Demonstração
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-red-300 bg-white p-4 space-y-2">
+                <p className="font-display text-sm font-bold text-red-900">
+                  2. Zerar Tudo (Incluindo Produtos & Pedidos)
+                </p>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Além de todos os módulos acima, apaga também os produtos de teste na tabela SQL, encomendas, reservas, saldos e transações de carteira, deixando todos os indicadores em zero absoluto.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetFeedback(null);
+                    setResetConfirmInput("");
+                    setResetModalMode("ZERAR_TUDO_SUPABASE");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700 cursor-pointer"
+                >
+                  <Icon name="AlertTriangle" className="size-3.5" />
+                  Zerar Tudo no Supabase
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -6100,6 +6232,82 @@ export function Admin({ initialTab }: { initialTab?: string }) {
                 disabled={!replyText.trim()}
               >
                 Enviar Resposta
+              </Btn>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Data Reset Confirmation Modal */}
+      {resetModalMode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-[var(--radius)] border border-red-300 bg-paper p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-red-700">
+                  Confirmação Definitiva
+                </span>
+                <h3 className="font-display text-lg font-black text-primary">
+                  {resetModalMode === "ZERAR_TUDO_SUPABASE"
+                    ? "Zerar Todos os Módulos e Produtos"
+                    : "Zerar Dados de Demonstração das Telas"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetModalMode(null);
+                  setResetConfirmInput("");
+                }}
+                className="rounded p-1 hover:bg-mist text-muted-foreground"
+              >
+                <Icon name="X" className="size-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              {resetModalMode === "ZERAR_TUDO_SUPABASE"
+                ? "Esta ação apaga no Supabase todos os dados de demonstração, produtos SQL, reservas, encomendas, carteiras, parceiros, funcionários, contratos B2B, cupons, tickets de suporte, importação, intermediação e Praça. As contas de login e identidade visual permanecem intactas."
+                : "Esta ação apaga no Supabase todos os registos dos módulos de demonstração (Cartões Virtuais, Importação, Empresas Parceiras, Candidaturas, Funcionários, Contratos B2B, Cupons, Tickets de Suporte, Ocorrências, Intermediação e Praça) e aguarda apenas novos registos adicionados pela equipa."}
+            </p>
+
+            {resetFeedback && !resetFeedback.ok && (
+              <div className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+                {resetFeedback.message}
+              </div>
+            )}
+
+            <Field
+              label={`Escreva exatamente ${resetModalMode} para confirmar`}
+            >
+              <input
+                type="text"
+                value={resetConfirmInput}
+                onChange={(e) => setResetConfirmInput(e.target.value)}
+                placeholder={resetModalMode}
+                className={inputCls + " font-mono"}
+              />
+            </Field>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <Btn
+                kind="ghost"
+                type="button"
+                onClick={() => {
+                  setResetModalMode(null);
+                  setResetConfirmInput("");
+                }}
+              >
+                Cancelar
+              </Btn>
+              <Btn
+                kind="action"
+                type="button"
+                disabled={resetBusy || resetConfirmInput.trim() !== resetModalMode}
+                onClick={handleExecuteAdminReset}
+                className="bg-red-600 hover:bg-red-700"
+              >
+                {resetBusy ? "A zerar no Supabase..." : "Confirmar Limpeza"}
               </Btn>
             </div>
           </div>

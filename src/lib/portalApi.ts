@@ -1,4 +1,4 @@
-import { applyPortalStatePatch } from "./store";
+import { applyPortalStatePatch, resetDemoStoreState } from "./store";
 import { getAuthAccessToken, isSupabaseConfigured } from "./supabase";
 
 export interface PortalActionResult<T = any> {
@@ -79,6 +79,60 @@ export async function callPortalAction<T = any>(
       persisted: false,
       notConfigured: !configured,
       error: err?.message || "Erro de ligação ao servidor.",
+    };
+  }
+}
+
+export async function callAdminReset(
+  confirm: "ZERAR_DEMONSTRACAO" | "ZERAR_TUDO_SUPABASE"
+): Promise<{
+  ok: boolean;
+  message?: string;
+  purgedTables?: Record<string, number>;
+  error?: string;
+}> {
+  const configured = isSupabaseConfigured();
+  const token = await getAuthAccessToken();
+
+  if (configured && !token) {
+    return {
+      ok: false,
+      error: "Sessão expirada ou ausente. Inicie sessão novamente como administrador.",
+    };
+  }
+
+  try {
+    const res = await fetch("/api/admin-reset", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ confirm }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.error || `Falha ao limpar dados no servidor (HTTP ${res.status}).`,
+      };
+    }
+
+    if (data.resetSettingsPatch && typeof data.resetSettingsPatch === "object") {
+      applyPortalStatePatch(data.resetSettingsPatch);
+    }
+    resetDemoStoreState(confirm === "ZERAR_TUDO_SUPABASE");
+
+    return {
+      ok: true,
+      message: data.message,
+      purgedTables: data.purgedTables,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || "Erro de ligação ao servidor ao executar limpeza.",
     };
   }
 }

@@ -102,7 +102,11 @@ export function CustomerSupportPanel({ initialTab }: { initialTab?: string }) {
     const forwardedAdmin = list.filter((t) => t.status === "Encaminhado para administração").length;
     const resolvedToday = list.filter((t) => t.status === "Resolvido" || t.status === "Encerrado").length;
     const complaints = list.filter(
-      (t) => t.category === "Reclamações de serviços" || t.category === "Reembolsos" || t.category === "Cancelamentos"
+      (t) =>
+        t.category === "Reclamações de serviços" ||
+        t.category === "Reembolsos" ||
+        t.category === "Cancelamentos" ||
+        t.category === "Problemas com produtos"
     ).length;
 
     const resolutionRate =

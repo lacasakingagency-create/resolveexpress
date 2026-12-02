@@ -1102,6 +1102,55 @@ export const applyPortalStatePatch = (patch: Record<string, any>) => {
   }
 };
 
+export const resetDemoStoreState = (includeAllOperational = false) => {
+  const demoReset: Partial<StoreState> = {
+    employees: [],
+    registeredPartners: [],
+    operationalOccurrences: [],
+    coupons: [],
+    supportTickets: [],
+    contracts: [],
+    applications: [],
+    sellers: [],
+    intermediaryListings: [],
+    intermediaryNegotiations: [],
+    importQuotes: [],
+    virtualCardRequests: [],
+    affiliates: [],
+    affiliateLinks: [],
+    affiliateConversions: [],
+    pracaPayoutRequests: [],
+    auditLogs: [],
+    partnerWallet: {
+      balanceAOA: 0,
+      pendingPayoutAOA: 0,
+      commissionRate: 0,
+      payoutHistory: [],
+    },
+  };
+
+  const fullReset: Partial<StoreState> = includeAllOperational
+    ? {
+        bookings: [],
+        productOrders: [],
+        products: [],
+        featuredProducts: [],
+        featured: [],
+        featuredHomeProducts: [],
+        seq: 1,
+        orderSeq: 1,
+      }
+    : {};
+
+  state = {
+    ...state,
+    ...demoReset,
+    ...fullReset,
+  };
+  saveToLocalStorageSafely(state);
+  listeners.forEach((fn) => fn(state));
+};
+
 export const fetchSharedStateFromServer = async () => {
   if (typeof window === "undefined") return;
   try {

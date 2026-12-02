@@ -2546,11 +2546,11 @@ export async function handleAdminReset(
       });
     }
 
-    if (auth.dbRole !== "super_admin") {
+    if (!ADMIN_DB_ROLES.has(auth.dbRole)) {
       return res.status(403).json({
         ok: false,
         persisted: false,
-        error: "Acesso negado: apenas o Super Administrador pode zerar integralmente os módulos no Supabase.",
+        error: "Acesso negado: apenas administradores autorizados podem zerar módulos no Supabase.",
       });
     }
 
@@ -2563,26 +2563,24 @@ export async function handleAdminReset(
     }
 
     const { confirm } = req.body || {};
-    if (confirm !== "ZERAR_TUDO_SUPABASE") {
+    const isDemoOnly = confirm === "ZERAR_DEMONSTRACAO";
+    const isFullOperational = confirm === "ZERAR_TUDO_SUPABASE";
+    if (!isDemoOnly && !isFullOperational) {
       return res.status(400).json({
         ok: false,
         persisted: false,
-        error: "Confirmação explícita obrigatória ('ZERAR_TUDO_SUPABASE').",
+        error: "Confirmação explícita obrigatória ('ZERAR_DEMONSTRACAO' ou 'ZERAR_TUDO_SUPABASE').",
       });
     }
 
     const supabase = auth.supabase;
     const now = new Date().toISOString();
 
-    const tablesToPurge = [
+    const demoTablesToPurge = [
       "commission_ledger",
       "payout_requests",
       "coupon_redemptions",
       "coupons",
-      "payments",
-      "booking_events",
-      "product_order_events",
-      "product_order_items",
       "support_ticket_internal_notes",
       "support_ticket_messages",
       "support_tickets",
@@ -2596,16 +2594,28 @@ export async function handleAdminReset(
       "affiliate_links",
       "affiliates",
       "employees",
+      "partner_profiles",
+      "professional_profiles",
+      "admin_audit_logs",
+    ];
+
+    const fullExtraTables = [
+      "payments",
+      "booking_events",
+      "product_order_events",
+      "product_order_items",
       "user_addresses",
       "wallet_transactions",
       "wallets",
       "stock_audit_logs",
       "product_orders",
       "bookings",
-      "partner_profiles",
-      "professional_profiles",
       "products",
     ];
+
+    const tablesToPurge = isFullOperational
+      ? [...demoTablesToPurge, ...fullExtraTables]
+      : demoTablesToPurge;
 
     const purgedTables: Record<string, number> = {};
 
@@ -2616,7 +2626,6 @@ export async function handleAdminReset(
 
       const { error } = await supabase.from(tbl).delete().neq("id", "__never_match__");
       if (error) {
-        // Handle tables where primary key isn't `id` (e.g. `wallets` has `user_id`)
         if (/column .*id.* does not exist/i.test(error.message)) {
           const { error: altErr } = await supabase
             .from(tbl)
@@ -2645,8 +2654,7 @@ export async function handleAdminReset(
     }
 
     const existingSettings = await readGlobalSettings(supabase);
-    const resetSettings = {
-      ...existingSettings,
+    const demoPatch: Record<string, any> = {
       employees: [],
       registeredPartners: [],
       operationalOccurrences: [],
@@ -2663,21 +2671,36 @@ export async function handleAdminReset(
       affiliateLinks: [],
       affiliateConversions: [],
       pracaPayoutRequests: [],
-      bookings: [],
-      productOrders: [],
-      products: [],
-      featuredProducts: [],
-      featured: [],
-      featuredHomeProducts: [],
       auditLogs: [],
       partnerWallet: {
         balanceAOA: 0,
         pendingPayoutAOA: 0,
-        commissionRate: Number(existingSettings?.partnerWallet?.commissionRate ?? 15),
+        commissionRate: 0,
         payoutHistory: [],
       },
-      seq: 1,
-      orderSeq: 1,
+    };
+
+    const fullOperationalPatch: Record<string, any> = isFullOperational
+      ? {
+          bookings: [],
+          productOrders: [],
+          products: [],
+          featuredProducts: [],
+          featured: [],
+          featuredHomeProducts: [],
+        }
+      : {};
+
+    const resetSettingsPatch = {
+      ...demoPatch,
+      ...fullOperationalPatch,
+    };
+
+    const resetSettings = {
+      ...existingSettings,
+      ...resetSettingsPatch,
+      defaultCommissionRate: 0,
+      ...(isFullOperational ? { seq: 1, orderSeq: 1 } : {}),
       _lastResetAt: now,
     };
 
@@ -2691,9 +2714,13 @@ export async function handleAdminReset(
     return res.status(200).json({
       ok: true,
       persisted: true,
+      scope: isFullOperational ? "all_operational" : "demo_screens",
       purgedTables,
+      resetSettingsPatch,
       timestamp: now,
-      message: "Todos os módulos e tabelas operacionais foram zerados no Supabase.",
+      message: isFullOperational
+        ? "Todos os módulos, produtos de teste, pedidos e tabelas operacionais foram zerados no Supabase."
+        : "Todos os dados de demonstração dos painéis administrativos e de atendimento foram zerados no Supabase.",
     });
   } catch (err: any) {
     console.error("[/api/admin-reset] error:", err);
