@@ -1229,6 +1229,7 @@ export const INITIAL_VIRTUAL_CARD_REQUESTS: VirtualCardRequest[] = [];
 
 export interface ImportQuoteRequest {
   id: string; // e.g. IMP-2026-000001
+  userId?: string;
   customerName: string;
   phone: string;
   whatsapp: string;

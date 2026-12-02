@@ -765,7 +765,9 @@ export function PracaAdminSection({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => window.open("#/praca", "_blank")}
+            onClick={() => {
+              window.location.hash = "/praca";
+            }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20"
           >
             <Icon name="ExternalLink" className="size-3.5" />

@@ -4,7 +4,12 @@ import { PRODUCT_CATEGORIES, ANGOLA_PROVINCES, type Product } from "../lib/data"
 import { useStore, formatCurrency, nextOrderId, kz } from "../lib/store";
 import { AuthPromptModal } from "../ui/AuthPromptModal";
 import { PaymentCheckoutModal } from "../ui/PaymentCheckoutModal";
-import { isSupabaseConfigured, syncOrderToSupabaseStrict } from "../lib/supabase";
+import {
+  isSupabaseConfigured,
+  syncOrderToSupabaseStrict,
+  confirmWalletPaidTargetStrict,
+} from "../lib/supabase";
+import { callPortalAction } from "../lib/portalApi";
 import { useI18n } from "../lib/i18n";
 
 export function Marketplace({ initialCategory }: { initialCategory?: string }) {
@@ -237,6 +242,18 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
           setOrderError(msg);
           throw new Error(msg);
         }
+        if (paymentResult.reference?.startsWith("WAL-")) {
+          const walConfirm = await confirmWalletPaidTargetStrict({
+            itemType: "order",
+            itemId: updatedOrder.id,
+            reference: paymentResult.reference,
+          });
+          if (!walConfirm.ok) {
+            const msg = walConfirm.error || "Falha ao confirmar pagamento por carteira no servidor.";
+            setOrderError(msg);
+            throw new Error(msg);
+          }
+        }
       }
 
       setStore((st) => ({
@@ -314,6 +331,20 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
         throw new Error(msg);
       }
 
+      if (paymentResult.reference?.startsWith("WAL-")) {
+        const walConfirm = await confirmWalletPaidTargetStrict({
+          itemType: "order",
+          itemId: newOrder.id,
+          reference: paymentResult.reference,
+        });
+        if (!walConfirm.ok) {
+          const msg = walConfirm.error || "Falha ao confirmar pagamento por carteira no servidor.";
+          setOrderError(msg);
+          throw new Error(msg);
+        }
+        newOrder = { ...newOrder, paymentStatus: "Pago" };
+      }
+
       if (res.data) {
         newOrder = {
           ...newOrder,
@@ -329,64 +360,78 @@ export function Marketplace({ initialCategory }: { initialCategory?: string }) {
       }
     }
 
-    setStore((st) => {
-      const newConversions = affCode
-        ? [
-            {
-              id: `conv-${Date.now()}`,
-              affiliateId: matchedAffiliate?.id || `aff-${affCode}`,
-              affiliateCode: affCode,
-              orderId: newOrder.id,
-              itemType: "PRODUCT" as const,
-              itemId: newOrder.items[0]?.product.id || "item-general",
-              itemName: newOrder.items.map((it) => it.product.name).join(", "),
-              saleAmountAOA: newOrder.totalAOA,
-              affiliateCommissionPercent: Math.round(defaultAffRate * 100),
-              commissionAmountAOA: affiliateCommissionAOA,
-              platformCommissionAOA: newOrder.platformCommissionAOA,
-              sellerId: primarySellerId,
-              sellerNetAOA: newOrder.sellerNetAOA,
-              status: "PENDENTE" as const,
-              createdAt: new Date().toISOString(),
-            },
-            ...(st.affiliateConversions || []),
-          ]
-        : st.affiliateConversions || [];
-
-      const updatedAffiliates = affCode
-        ? (st.affiliates || []).map((a) =>
-            a.code === affCode
-              ? {
-                  ...a,
-                  totalOrdersReferred: a.totalOrdersReferred + 1,
-                  totalSalesVolumeAOA: a.totalSalesVolumeAOA + newOrder.totalAOA,
-                  pendingCommissionAOA: a.pendingCommissionAOA + affiliateCommissionAOA,
-                }
-              : a
-          )
-        : st.affiliates;
-
-      const updatedSellers = (st.sellers || []).map((sel) => {
-        if (sellerIds.includes(sel.id)) {
-          return {
-            ...sel,
-            totalSalesCount: sel.totalSalesCount + 1,
-            totalGrossAOA: sel.totalGrossAOA + newOrder.totalAOA,
-            pendingBalanceAOA: sel.pendingBalanceAOA + newOrder.sellerNetAOA,
-          };
-        }
-        return sel;
-      });
-
-      return {
+    if (isSupabaseConfigured()) {
+      setStore((st) => ({
         orderSeq,
         productOrders: [newOrder, ...st.productOrders],
         cart: [],
-        affiliateConversions: newConversions,
-        affiliates: updatedAffiliates,
-        sellers: updatedSellers,
-      };
-    });
+      }));
+      if (sellerIds.length > 0 || affCode || newOrder.items.some((i) => i.product.sellerId || i.product.isPraca)) {
+        await callPortalAction("record_order_marketplace_effects", {
+          orderId: newOrder.id,
+          affiliateCode: affCode,
+        });
+      }
+    } else {
+      setStore((st) => {
+        const newConversions = affCode
+          ? [
+              {
+                id: `conv-${Date.now()}`,
+                affiliateId: matchedAffiliate?.id || `aff-${affCode}`,
+                affiliateCode: affCode,
+                orderId: newOrder.id,
+                itemType: "PRODUCT" as const,
+                itemId: newOrder.items[0]?.product.id || "item-general",
+                itemName: newOrder.items.map((it) => it.product.name).join(", "),
+                saleAmountAOA: newOrder.totalAOA,
+                affiliateCommissionPercent: Math.round(defaultAffRate * 100),
+                commissionAmountAOA: affiliateCommissionAOA,
+                platformCommissionAOA: newOrder.platformCommissionAOA,
+                sellerId: primarySellerId,
+                sellerNetAOA: newOrder.sellerNetAOA,
+                status: "PENDENTE" as const,
+                createdAt: new Date().toISOString(),
+              },
+              ...(st.affiliateConversions || []),
+            ]
+          : st.affiliateConversions || [];
+
+        const updatedAffiliates = affCode
+          ? (st.affiliates || []).map((a) =>
+              a.code === affCode
+                ? {
+                    ...a,
+                    totalOrdersReferred: a.totalOrdersReferred + 1,
+                    totalSalesVolumeAOA: a.totalSalesVolumeAOA + newOrder.totalAOA,
+                    pendingCommissionAOA: a.pendingCommissionAOA + affiliateCommissionAOA,
+                  }
+                : a
+            )
+          : st.affiliates;
+
+        const updatedSellers = (st.sellers || []).map((sel) => {
+          if (sellerIds.includes(sel.id)) {
+            return {
+              ...sel,
+              totalSalesCount: sel.totalSalesCount + 1,
+              totalGrossAOA: sel.totalGrossAOA + newOrder.totalAOA,
+              pendingBalanceAOA: sel.pendingBalanceAOA + newOrder.sellerNetAOA,
+            };
+          }
+          return sel;
+        });
+
+        return {
+          orderSeq,
+          productOrders: [newOrder, ...st.productOrders],
+          cart: [],
+          affiliateConversions: newConversions,
+          affiliates: updatedAffiliates,
+          sellers: updatedSellers,
+        };
+      });
+    }
 
     setCompletedOrder(newOrder);
     setPaymentModalOpen(false);

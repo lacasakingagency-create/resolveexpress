@@ -1309,6 +1309,88 @@ export async function syncWalletToSupabase(
   return res.ok;
 }
 
+/**
+ * Atomic, client-authorized wallet debit via SECURITY DEFINER SQL RPC (debit_client_wallet_atomic).
+ * Replaces direct execute_wallet_movement calls for end users during checkout.
+ */
+export async function debitClientWalletAtomicStrict(params: {
+  amountAOA: number;
+  description: string;
+  reference: string;
+}): Promise<{ ok: boolean; balanceAOA?: number; reference?: string; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "Supabase não está configurado." };
+  }
+  const authState = await resolveAuthenticatedUserStrict();
+  if (!authState.ok || !authState.userId) {
+    return {
+      ok: false,
+      error: "Inicie sessão com uma conta autenticada para pagar com a Carteira.",
+    };
+  }
+  const cleanRef = (params.reference || "").trim();
+  if (!cleanRef) {
+    return { ok: false, error: "Referência única de pagamento obrigatória." };
+  }
+  try {
+    const { data, error } = await supabase.rpc("debit_client_wallet_atomic", {
+      p_amount: Math.round(params.amountAOA),
+      p_description: params.description,
+      p_reference: cleanRef,
+    });
+
+    if (error) {
+      const missingRpc =
+        /could not find the function|does not exist|PGRST202/i.test(error.message || "");
+      return {
+        ok: false,
+        error: missingRpc
+          ? "Função de débito seguro da carteira ainda não aplicada no Supabase. Execute a migração M01 no SQL Editor."
+          : error.message,
+      };
+    }
+
+    const row = Array.isArray(data) ? data[0] : data;
+    const nextBal = Number(row?.new_balance ?? row?.balance_aoa ?? 0);
+    return {
+      ok: true,
+      balanceAOA: nextBal,
+      reference: String(row?.reference || cleanRef),
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || "Erro ao debitar a carteira no servidor.",
+    };
+  }
+}
+
+/**
+ * Links an already-executed WAL-* debit transaction to a booking or product_order and marks it paid on the server.
+ */
+export async function confirmWalletPaidTargetStrict(params: {
+  itemType: "booking" | "order";
+  itemId: string;
+  reference: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "Supabase não está configurado." };
+  }
+  try {
+    const { error } = await supabase.rpc("confirm_wallet_paid_target", {
+      p_target_type: params.itemType === "order" ? "product_order" : "booking",
+      p_target_id: params.itemId,
+      p_tx_reference: params.reference.trim(),
+    });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || "Erro ao confirmar pagamento por carteira." };
+  }
+}
+
 /* ==============================================================================
    AUTHENTICATION & PROFILE SERVICES (SUPABASE AUTH + PROFILES)
    ============================================================================== */
@@ -2235,6 +2317,32 @@ export async function getSupabasePlatformSettingsResult(): Promise<{
 export async function getSupabasePlatformSettings(): Promise<any | null> {
   const res = await getSupabasePlatformSettingsResult();
   return res.ok ? res.settings : null;
+}
+
+export async function getSupabasePublicPlatformConfig(): Promise<{
+  ok: boolean;
+  settings: Record<string, any> | null;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, settings: null, error: "Supabase não configurado." };
+  }
+  try {
+    const { data, error } = await supabase.rpc("get_public_platform_config");
+    if (error) {
+      return { ok: false, settings: null, error: error.message };
+    }
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      return { ok: true, settings: data as Record<string, any> };
+    }
+    return { ok: true, settings: {} };
+  } catch (err: any) {
+    return {
+      ok: false,
+      settings: null,
+      error: err?.message || "Erro ao ler configuração pública no Supabase.",
+    };
+  }
 }
 
 function stripTransientDataUrls<T>(input: T, depth = 0): T {

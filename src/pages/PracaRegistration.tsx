@@ -3,6 +3,8 @@ import { Icon, go } from "../ui/kit";
 import { useStore } from "../lib/store";
 import { ImageUploader } from "../ui/ImageUploader";
 import { SellerRecord, AffiliateRecord } from "../lib/data";
+import { callPortalAction, uploadPortalAssetIfDataUrl } from "../lib/portalApi";
+import { isSupabaseConfigured } from "../lib/supabase";
 
 interface PracaRegistrationProps {
   mode?: "seller" | "affiliate";
@@ -51,7 +53,7 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
     termsAccepted: true,
   });
 
-  const handleSellerSubmit = (e: React.FormEvent) => {
+  const handleSellerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     if (!store.currentUser) {
@@ -63,13 +65,69 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
       return;
     }
 
+    const mappedSellerType =
+      sellerForm.sellerType === "COMERCIANTE"
+        ? "MERCHANT"
+        : sellerForm.sellerType === "EMPRESA"
+        ? "COMPANY"
+        : "INDIVIDUAL";
+
+    let logoUrl = sellerForm.logoUrl.trim();
+    if (logoUrl.startsWith("data:") && isSupabaseConfigured()) {
+      const upRes = await uploadPortalAssetIfDataUrl(logoUrl, "partner-document", "seller-logo");
+      if (!upRes.ok) {
+        setFormError(upRes.error || "Não foi possível carregar o logótipo.");
+        return;
+      }
+      logoUrl = upRes.url;
+    }
+
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction<SellerRecord>("register_seller", {
+        storeName: sellerForm.storeName.trim(),
+        ownerName: sellerForm.legalName.trim(),
+        sellerType: mappedSellerType,
+        email: sellerForm.email.trim() || store.currentUser.email,
+        phone: sellerForm.phone.trim(),
+        whatsapp: sellerForm.whatsapp.trim() || sellerForm.phone.trim(),
+        province: sellerForm.province,
+        municipio: sellerForm.municipio,
+        address: sellerForm.address.trim() || `${sellerForm.municipio}, ${sellerForm.province}`,
+        nifOrBi: sellerForm.nifOrBi.trim(),
+        description: sellerForm.description.trim(),
+        logo: logoUrl,
+      });
+
+      if (!res.ok) {
+        setFormError(res.error || "Falha ao registar a loja no Supabase.");
+        return;
+      }
+
+      const persistedSellerId = res.record?.id || store.currentUser.sellerId;
+      update((s) => ({
+        currentUser: s.currentUser
+          ? {
+              ...s.currentUser,
+              isSeller: true,
+              sellerId: persistedSellerId,
+              role:
+                s.currentUser.role === "SUPER_ADMIN" || s.currentUser.role === "ADMIN"
+                  ? s.currentUser.role
+                  : (res.upgradedRole as any) || "SELLER",
+            }
+          : null,
+      }));
+      setSubmitted("seller");
+      return;
+    }
+
     const sellerId = `sel-${Date.now()}`;
     const newSeller: SellerRecord = {
       id: sellerId,
       userId: store.currentUser.id,
       storeName: sellerForm.storeName.trim(),
       ownerName: sellerForm.legalName.trim(),
-      sellerType: sellerForm.sellerType === "COMERCIANTE" ? "MERCHANT" : sellerForm.sellerType === "EMPRESA" ? "COMPANY" : "INDIVIDUAL",
+      sellerType: mappedSellerType,
       email: sellerForm.email.trim() || store.currentUser.email,
       phone: sellerForm.phone.trim(),
       whatsapp: sellerForm.whatsapp.trim() || sellerForm.phone.trim(),
@@ -78,7 +136,7 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
       address: sellerForm.address.trim() || `${sellerForm.municipio}, ${sellerForm.province}`,
       nifOrBi: sellerForm.nifOrBi.trim(),
       description: sellerForm.description.trim(),
-      logo: sellerForm.logoUrl.trim(),
+      logo: logoUrl,
       status: store.pracaSettings?.autoApproveSellers ? "APROVADO" : "EM_ANALISE",
       rating: 0,
       totalSalesCount: 0,
@@ -105,7 +163,7 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
     setSubmitted("seller");
   };
 
-  const handleAffiliateSubmit = (e: React.FormEvent) => {
+  const handleAffiliateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     if (!store.currentUser) {
@@ -114,6 +172,41 @@ export function PracaRegistration({ mode = "seller" }: PracaRegistrationProps) {
     }
     if (!affiliateForm.name.trim() || !affiliateForm.phone.trim()) {
       setFormError("Por favor preencha os campos obrigatórios.");
+      return;
+    }
+
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction<AffiliateRecord>("register_affiliate", {
+        name: affiliateForm.name.trim(),
+        desiredCode: affiliateForm.desiredCode.trim(),
+        email: affiliateForm.email.trim() || store.currentUser.email,
+        phone: affiliateForm.phone.trim(),
+        whatsapp: affiliateForm.whatsapp.trim() || affiliateForm.phone.trim(),
+        bankName: affiliateForm.bankName,
+        iban: affiliateForm.iban.trim(),
+        accountHolder: affiliateForm.accountHolder.trim() || affiliateForm.name.trim(),
+      });
+
+      if (!res.ok) {
+        setFormError(res.error || "Falha ao ativar conta de afiliado no Supabase.");
+        return;
+      }
+
+      const persistedCode = res.record?.code || affiliateForm.desiredCode.toUpperCase();
+      update((s) => ({
+        currentUser: s.currentUser
+          ? {
+              ...s.currentUser,
+              isAffiliate: true,
+              affiliateCode: persistedCode,
+              role:
+                s.currentUser.role === "SUPER_ADMIN" || s.currentUser.role === "ADMIN"
+                  ? s.currentUser.role
+                  : (res.upgradedRole as any) || "AFFILIATE",
+            }
+          : null,
+      }));
+      setSubmitted("affiliate");
       return;
     }
 

@@ -8,7 +8,9 @@ import {
   isSupabaseConfigured,
   syncOrderToSupabaseStrict,
   syncBookingToSupabaseStrict,
+  confirmWalletPaidTargetStrict,
 } from "../lib/supabase";
+import { callPortalAction } from "../lib/portalApi";
 
 const normalizePhone = (p?: string) => (p || "").replace(/\D/g, "").slice(-9);
 
@@ -107,27 +109,63 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
     SUBSCRIPTION_PLANS.find((p) => p.id === store.subscriptionPlan) ||
     SUBSCRIPTION_PLANS[0];
 
-  const handleAddAddress = () => {
+  const handleAddAddress = async () => {
     if (!newBairro.trim() || !newRua.trim()) return;
+    setPortalError(null);
+    const draftAddr = {
+      id: `addr-${Date.now()}`,
+      label: newLabel.trim() || "Morada",
+      bairro: newBairro.trim(),
+      address: newRua.trim(),
+      isDefault: store.clientAddresses.length === 0,
+    };
+
+    let savedAddr = draftAddr;
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("add_client_address", {
+        ...draftAddr,
+        province: store.currentUser?.province || "Huambo",
+        municipio: store.currentUser?.municipio || "Huambo",
+      });
+      if (!res.ok) {
+        setPortalError(res.error || "Não foi possível guardar a morada no servidor.");
+        return;
+      }
+      if (res.record) savedAddr = res.record;
+    }
+
     setStore((st) => ({
-      clientAddresses: [
-        ...st.clientAddresses,
-        {
-          id: `addr-${Date.now()}`,
-          label: newLabel.trim() || "Morada",
-          bairro: newBairro.trim(),
-          address: newRua.trim(),
-          isDefault: st.clientAddresses.length === 0,
-        },
-      ],
+      clientAddresses: [...st.clientAddresses, savedAddr],
     }));
     setNewBairro("");
     setNewRua("");
     setNewLabel("Casa");
+    setPortalNotice("Morada adicionada e guardada com sucesso.");
+    setTimeout(() => setPortalNotice(null), 3500);
   };
 
-  const handleOpenTicket = () => {
+  const handleOpenTicket = async () => {
     if (!ticketSubject.trim() || !ticketMsg.trim()) return;
+    setPortalError(null);
+
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("create_client_support_ticket", {
+        subject: ticketSubject.trim(),
+        message: ticketMsg.trim(),
+        customerName: store.currentUser?.name || "Cliente",
+        customerPhone: store.currentUser?.phone || "",
+      });
+      if (!res.ok) {
+        setPortalError(res.error || "Não foi possível enviar o chamado de apoio.");
+        return;
+      }
+      setTicketSubject("");
+      setTicketMsg("");
+      setTicketSuccess(true);
+      setTimeout(() => setTicketSuccess(false), 4000);
+      return;
+    }
+
     const ticket = {
       id: `TCK-${Math.floor(1000 + Math.random() * 9000)}`,
       customerName: store.currentUser?.name || "Cliente",
@@ -146,17 +184,31 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
     setTimeout(() => setTicketSuccess(false), 4000);
   };
 
-  const handleSaveReview = () => {
+  const handleSaveReview = async () => {
     if (!reviewBookingId) return;
+    setPortalError(null);
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("submit_booking_review", {
+        bookingId: reviewBookingId,
+        rating: ratingStars,
+        reviewComment: reviewText.trim(),
+      });
+      if (!res.ok) {
+        setPortalError(res.error || "Não foi possível publicar a avaliação no servidor.");
+        return;
+      }
+    }
     setStore((st) => ({
       bookings: st.bookings.map((b) =>
         b.id === reviewBookingId
-          ? { ...b, rating: ratingStars, reviewComment: reviewText }
+          ? { ...b, rating: ratingStars, reviewComment: reviewText.trim() }
           : b
       ),
     }));
     setReviewBookingId(null);
     setReviewText("");
+    setPortalNotice("Avaliação publicada com sucesso.");
+    setTimeout(() => setPortalNotice(null), 3500);
   };
 
   // The 16 sections as specified in Section 2 of Prompt
@@ -1259,15 +1311,36 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                   <Btn
                     kind="ink"
                     className="min-h-10 text-xs"
-                    onClick={() => {
+                    onClick={async () => {
                       if (!store.currentUser) return;
+                      setPortalError(null);
+                      const nextName = profileName.trim() || store.currentUser.name;
+                      const nextPhone = profilePhone.trim();
+                      const nextEmail = profileEmail.trim() || store.currentUser.email;
+                      if (isSupabaseConfigured()) {
+                        const res = await callPortalAction("update_client_profile", {
+                          name: nextName,
+                          phone: nextPhone,
+                          province: store.currentUser.province || "Huambo",
+                          municipio: store.currentUser.municipio || "Huambo",
+                          bairro: store.currentUser.bairro || "",
+                          address: store.currentUser.address || "",
+                          reference: store.currentUser.reference || "",
+                        });
+                        if (!res.ok) {
+                          setPortalError(
+                            res.error || "Falha ao atualizar perfil no Supabase."
+                          );
+                          return;
+                        }
+                      }
                       setStore((st) => ({
                         currentUser: st.currentUser
                           ? {
                               ...st.currentUser,
-                              name: profileName.trim() || st.currentUser.name,
-                              phone: profilePhone.trim(),
-                              email: profileEmail.trim() || st.currentUser.email,
+                              name: nextName,
+                              phone: nextPhone,
+                              email: nextEmail,
                             }
                           : null,
                       }));
@@ -1348,8 +1421,22 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
           onPaymentSuccess={async (paymentResult) => {
             setPortalError(null);
 
-            // Wallet top-up request: record pending request without altering balance locally
+            // Wallet top-up request: record pending request in Supabase without altering balance locally
             if (checkoutItem.id.startsWith("RECARGA-")) {
+              let serverRef = paymentResult.reference || "Pendente";
+              if (isSupabaseConfigured()) {
+                const topUpRes = await callPortalAction("request_wallet_topup", {
+                  amountAOA: checkoutItem.totalAOA,
+                  method: paymentResult.method,
+                  customerPhone: store.currentUser?.phone || checkoutItem.customerPhone,
+                });
+                if (!topUpRes.ok) {
+                  const errText = topUpRes.error || "Não foi possível registar o pedido de recarga no servidor.";
+                  setPortalError(errText);
+                  throw new Error(errText);
+                }
+                if (topUpRes.reference) serverRef = String(topUpRes.reference);
+              }
               setStore((st) => {
                 const currentBalance = st.clientWallet?.balanceAOA ?? 0;
                 return {
@@ -1361,13 +1448,14 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                         date: new Date().toISOString().slice(0, 16).replace("T", " "),
                         amountAOA: checkoutItem.totalAOA,
                         type: "credit" as const,
-                        description: `Recarga solicitada via ${paymentResult.method} (Ref: ${paymentResult.reference || "Pendente"} - Aguardando Confirmação Bancária)`,
+                        description: `Recarga solicitada via ${paymentResult.method} (Ref: ${serverRef} - Aguardando Confirmação Bancária)`,
                       },
                       ...(st.clientWallet?.history || []),
                     ],
                   },
                 };
               });
+              setPortalNotice(`Pedido de carregamento registado (${serverRef}). O saldo será creditado após validação bancária.`);
               setCheckoutItem(null);
               return true;
             }
@@ -1394,6 +1482,18 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                   const errText = syncRes.error || "Falha ao registar pagamento da encomenda no servidor.";
                   setPortalError(errText);
                   throw new Error(errText);
+                }
+                if (paymentResult.reference?.startsWith("WAL-")) {
+                  const walConfirm = await confirmWalletPaidTargetStrict({
+                    itemType: "order",
+                    itemId: updatedOrder.id,
+                    reference: paymentResult.reference,
+                  });
+                  if (!walConfirm.ok) {
+                    const errText = walConfirm.error || "Falha ao confirmar débito de carteira na encomenda.";
+                    setPortalError(errText);
+                    throw new Error(errText);
+                  }
                 }
               }
 
@@ -1424,6 +1524,18 @@ export function ClientPortal({ defaultSection }: { defaultSection?: string }) {
                   const errText = syncRes.error || "Falha ao registar pagamento do serviço no servidor.";
                   setPortalError(errText);
                   throw new Error(errText);
+                }
+                if (paymentResult.reference?.startsWith("WAL-")) {
+                  const walConfirm = await confirmWalletPaidTargetStrict({
+                    itemType: "booking",
+                    itemId: updatedBooking.id,
+                    reference: paymentResult.reference,
+                  });
+                  if (!walConfirm.ok) {
+                    const errText = walConfirm.error || "Falha ao confirmar débito de carteira no serviço.";
+                    setPortalError(errText);
+                    throw new Error(errText);
+                  }
                 }
               }
 

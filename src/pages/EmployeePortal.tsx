@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Icon, Btn, Field, inputCls, Empty } from "../ui/kit";
 import { useStore, getSupportContactInfo } from "../lib/store";
+import { isSupabaseConfigured } from "../lib/supabase";
+import { callPortalAction } from "../lib/portalApi";
 import { StatusPill } from "./Other";
 
 export function EmployeePortal({
@@ -51,6 +53,8 @@ export function EmployeePortal({
   const [incidentModal, setIncidentModal] = useState<string | null>(null);
   const [incidentText, setIncidentText] = useState("");
   const [incidentSuccess, setIncidentSuccess] = useState(false);
+  const [empError, setEmpError] = useState<string | null>(null);
+  const [empBusy, setEmpBusy] = useState(false);
 
   // Current logged in internal employee
   const isAdminUser =
@@ -77,33 +81,57 @@ export function EmployeePortal({
       .join("") || "EQ";
   const supportInfo = getSupportContactInfo(store);
 
-  // Internal company bookings assigned to internal employees
-  const assignedTasks = store.bookings.filter(
-    (b) =>
-      b.provider === "COMPANY_OWNED" ||
-      b.assignedTo?.includes(employee.name) ||
-      !b.assignedTo
-  );
+  const empNameNorm = employee.name.trim().toLowerCase();
+  // Multi-tenant isolation: only tasks assigned to this employee or unclaimed COMPANY_OWNED open pool (unless admin)
+  const assignedTasks = store.bookings.filter((b) => {
+    if (isAdminUser) {
+      return b.provider === "COMPANY_OWNED" || b.assignedType === "EMPLOYEE" || !b.assignedTo;
+    }
+    if (b.assignedTo && empNameNorm && b.assignedTo.toLowerCase().includes(empNameNorm)) {
+      return true;
+    }
+    return b.provider === "COMPANY_OWNED" && !b.assignedTo && b.status === "Recebido";
+  });
 
-  const updateTaskStatus = (
+  const updateTaskStatus = async (
     bookingId: string,
     newStatus: "Confirmado" | "Em curso" | "Concluído",
     note: string
   ) => {
+    setEmpError(null);
+    const assignedLabel = `${employee.name} (Equipa Resolve)`;
+    const fullNote = `${employee.name}: ${note}`;
+    if (isSupabaseConfigured()) {
+      setEmpBusy(true);
+      try {
+        const res = await callPortalAction("partner_update_booking_status", {
+          bookingId,
+          status: newStatus,
+          assignedTo: assignedLabel,
+          note: fullNote,
+        });
+        if (!res.ok) {
+          setEmpError(res.error || "Não foi possível atualizar a tarefa no servidor.");
+          return;
+        }
+      } finally {
+        setEmpBusy(false);
+      }
+    }
     setStore((st) => ({
       bookings: st.bookings.map((b) =>
         b.id === bookingId
           ? {
               ...b,
               status: newStatus,
-              assignedTo: `${employee.name} (Equipa Resolve)`,
+              assignedTo: assignedLabel,
               assignedType: "EMPLOYEE",
               history: [
                 ...b.history,
                 {
                   at: new Date().toISOString(),
                   status: newStatus,
-                  note: `${employee.name}: ${note}`,
+                  note: fullNote,
                 },
               ],
             }
@@ -112,8 +140,25 @@ export function EmployeePortal({
     }));
   };
 
-  const handleRegisterIncident = () => {
+  const handleRegisterIncident = async () => {
     if (!incidentModal || !incidentText.trim()) return;
+    setEmpError(null);
+    const trimmed = incidentText.trim();
+    if (isSupabaseConfigured()) {
+      setEmpBusy(true);
+      try {
+        const res = await callPortalAction("record_booking_incident", {
+          bookingId: incidentModal,
+          description: trimmed,
+        });
+        if (!res.ok) {
+          setEmpError(res.error || "Não foi possível registar a ocorrência no servidor.");
+          return;
+        }
+      } finally {
+        setEmpBusy(false);
+      }
+    }
     setStore((st) => ({
       bookings: st.bookings.map((b) =>
         b.id === incidentModal
@@ -124,7 +169,7 @@ export function EmployeePortal({
                 {
                   at: new Date().toISOString(),
                   status: b.status,
-                  note: `⚠️ Ocorrência registada por ${employee.name}: ${incidentText.trim()}`,
+                  note: `⚠️ Ocorrência registada por ${employee.name}: ${trimmed}`,
                 },
               ],
             }
@@ -141,6 +186,18 @@ export function EmployeePortal({
 
   return (
     <div className="w-full px-4 py-8 sm:px-6 lg:px-8 xl:px-10">
+      {empError && (
+        <div className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+          <span>{empError}</span>
+          <button
+            type="button"
+            onClick={() => setEmpError(null)}
+            className="font-bold hover:underline"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
       {/* Employee Header */}
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-[calc(var(--radius)*1.5)] border border-border bg-ink p-6 text-white shadow-md">
         <div className="flex items-center gap-4">
@@ -343,7 +400,7 @@ export function EmployeePortal({
           <h2 className="font-display text-xl font-bold text-primary">
             Histórico de Conclusões
           </h2>
-          {store.bookings
+          {assignedTasks
             .filter((b) => b.status === "Concluído")
             .map((b) => (
               <div
@@ -439,9 +496,9 @@ export function EmployeePortal({
               <Btn
                 kind="action"
                 onClick={handleRegisterIncident}
-                disabled={!incidentText.trim()}
+                disabled={empBusy || !incidentText.trim()}
               >
-                {incidentSuccess ? "Gravado!" : "Gravar Ocorrência"}
+                {incidentSuccess ? "Gravado!" : empBusy ? "A gravar..." : "Gravar Ocorrência"}
               </Btn>
             </div>
           </div>

@@ -15,10 +15,13 @@ import {
   type StoreState,
   getStoreServices,
 } from "../lib/store";
+import { callPortalAction } from "../lib/portalApi";
+import { isSupabaseConfigured } from "../lib/supabase";
 
 export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: string }) {
   const [store, setStore] = useStore();
   const [tab, setTab] = useState<"overview" | "generator" | "services" | "conversions" | "wallet">((initialTab as any) || "overview");
+  const [panelError, setPanelError] = useState<string | null>(null);
 
   // Current logged in affiliate profile (strictly matched to authenticated user)
   const currentAffiliate: AffiliateRecord | undefined = useMemo(() => {
@@ -111,10 +114,30 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
   };
 
   // Create & Save Link
-  const handleSaveLink = () => {
+  const handleSaveLink = async () => {
+    setPanelError(null);
     if (!currentAffiliate) return;
     const targetItem = targetType === "PRODUCT" ? selectedProduct : selectedService;
     if (!targetItem) return;
+
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("save_affiliate_link", {
+        targetType: targetType === "PRODUCT" ? "PRACA_PRODUCT" : "SERVICE",
+        targetId: targetItem.id,
+        targetTitle: targetItem.name,
+        targetPriceAOA: currentPrice,
+        commissionPercent: affiliateRate,
+        estimatedCommissionAOA: estimatedAffiliateEarning,
+        url: generatedUrl,
+      });
+      if (!res.ok) {
+        setPanelError(res.error || "Falha ao guardar link de afiliado.");
+        return;
+      }
+      handleCopyLink();
+      return;
+    }
+
     const newLink: AffiliateLinkRecord = {
       id: `link-${Date.now()}`,
       affiliateId: currentAffiliate.id,
@@ -146,9 +169,30 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
   const [payoutHolder, setPayoutHolder] = useState(currentAffiliate?.name || "");
   const [payoutSuccess, setPayoutSuccess] = useState(false);
 
-  const handleRequestPayout = (e: React.FormEvent) => {
+  const handleRequestPayout = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPanelError(null);
     if (!currentAffiliate || payoutAmount <= 0 || payoutAmount > currentAffiliate.availableCommissionAOA) return;
+
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("request_affiliate_payout", {
+        amountAOA: Number(payoutAmount),
+        method: "TRANSFERENCIA_BANCARIA",
+        bankName: payoutBank,
+        iban: payoutIban,
+        accountHolder: payoutHolder,
+      });
+      if (!res.ok) {
+        setPanelError(res.error || "Falha ao solicitar levantamento de comissões.");
+        return;
+      }
+      setPayoutSuccess(true);
+      setTimeout(() => {
+        setPayoutSuccess(false);
+        setShowPayoutModal(false);
+      }, 2000);
+      return;
+    }
 
     const newRequest: PracaPayoutRequest = {
       id: `PAY-AFF-${Date.now().toString().slice(-6)}`,
@@ -227,6 +271,16 @@ export function PracaAffiliatePanel({ initialTab = "overview" }: { initialTab?: 
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-20">
+      {panelError && (
+        <div className="mx-auto max-w-6xl px-4 pt-4">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
+            <span>{panelError}</span>
+            <button type="button" onClick={() => setPanelError(null)} className="underline font-bold">
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
       {/* Header do Painel */}
       <div className="bg-gradient-to-r from-primary via-slate-900 to-[#12365A] text-white pt-6 pb-12 px-4 sm:px-6 lg:px-8 xl:px-10 border-b border-white/10">
         <div className="w-full">

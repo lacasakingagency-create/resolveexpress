@@ -6,7 +6,7 @@ import { PAYMENTS, ANGOLA_BANKS, type AngolaBank } from "../lib/data";
 import {
   isSupabaseConfigured,
   uploadPaymentProofToStorage,
-  executeWalletMovementStrict,
+  debitClientWalletAtomicStrict,
 } from "../lib/supabase";
 
 export interface PaymentCheckoutModalProps {
@@ -333,9 +333,7 @@ export function PaymentCheckoutModal({
         return;
       }
 
-      const rpcRes = await executeWalletMovementStrict({
-        userId: store.currentUser.id,
-        type: "debit",
+      const rpcRes = await debitClientWalletAtomicStrict({
         amountAOA: totalAOA,
         description: `Pagamento de ${itemType === "order" ? "Encomenda" : "Serviço"} ${itemId}`,
         reference: txRef,
@@ -344,7 +342,7 @@ export function PaymentCheckoutModal({
       if (!rpcRes.ok) {
         setErrorMsg(
           rpcRes.error ||
-            "Não foi possível debitar a carteira no servidor (requer RPC autorizada para cliente)."
+            "Não foi possível debitar a carteira no servidor."
         );
         setIsSubmitting(false);
         return;

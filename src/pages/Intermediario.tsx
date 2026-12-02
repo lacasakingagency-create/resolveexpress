@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from "react";
-import { Icon, Btn, Field, inputCls, Section } from "../ui/kit";
+import { Icon, Btn, Field, inputCls, Section, go } from "../ui/kit";
 import { useStore, kz, waLink, formatCurrency } from "../lib/store";
+import { isSupabaseConfigured } from "../lib/supabase";
+import { callPortalAction, uploadPortalAssetIfDataUrl } from "../lib/portalApi";
 import { ImageUploader } from "../ui/ImageUploader";
 import {
   IntermediaryListing,
@@ -61,9 +63,12 @@ export function Intermediario() {
     notes: "",
   });
   const [negotiationSubmitting, setNegotiationSubmitting] = useState(false);
+  const [interError, setInterError] = useState<string | null>(null);
+  const [interNotice, setInterNotice] = useState<string | null>(null);
 
   // Open negotiation modal for active listing
   const handleOpenNegotiation = (listing: IntermediaryListing) => {
+    setInterError(null);
     setActiveListing(listing);
     setNegotiationForm({
       buyerName: store.currentUser?.name || "",
@@ -80,14 +85,22 @@ export function Intermediario() {
   // Submit Listing
   const handlePublishSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setInterError(null);
+    setInterNotice(null);
     if (!publishForm.title || !publishForm.priceAOA || !publishForm.sellerPhone) {
-      alert("Por favor preencha os campos obrigatórios do anúncio.");
+      setInterError("Por favor preencha os campos obrigatórios do anúncio.");
+      return;
+    }
+    if (isSupabaseConfigured() && !store.currentUser) {
+      setShowPublishModal(false);
+      setInterError("Inicie sessão primeiro para publicar um anúncio na plataforma de intermediação.");
+      go("/entrar");
       return;
     }
     setPublishSubmitting(true);
     try {
       const cat = store.intermediaryCategories?.find((c) => c.id === publishForm.categoryId);
-      const images = [publishForm.image1, publishForm.image2, publishForm.image3].filter(Boolean);
+      const rawImages = [publishForm.image1, publishForm.image2, publishForm.image3].filter(Boolean);
 
       const features: Record<string, string> = {};
       if (publishForm.spec1Key && publishForm.spec1Val) {
@@ -95,6 +108,50 @@ export function Intermediario() {
       }
       if (publishForm.spec2Key && publishForm.spec2Val) {
         features[publishForm.spec2Key] = publishForm.spec2Val;
+      }
+
+      if (isSupabaseConfigured()) {
+        const uploadedImages: string[] = [];
+        for (const img of rawImages) {
+          const imgUp = await uploadPortalAssetIfDataUrl(
+            img,
+            "partner-document",
+            "intermediario"
+          );
+          if (!imgUp.ok) {
+            setInterError(imgUp.error || "Não foi possível enviar uma das fotos do anúncio.");
+            return;
+          }
+          if (imgUp.url) uploadedImages.push(imgUp.url);
+        }
+        const res = await callPortalAction("publish_intermediary_listing", {
+          title: publishForm.title,
+          description: publishForm.description,
+          categoryId: publishForm.categoryId,
+          categoryName: cat?.name || "Bens Diversos",
+          subcategory: publishForm.subcategory,
+          condition: publishForm.condition,
+          priceAOA: Number(publishForm.priceAOA),
+          priceNegotiable: publishForm.priceNegotiable,
+          province: publishForm.province,
+          municipio: publishForm.municipio,
+          bairro: publishForm.bairro,
+          images: uploadedImages,
+          features,
+          sellerName: publishForm.sellerName || "Anunciante",
+          sellerPhone: publishForm.sellerPhone,
+          sellerWhatsapp: publishForm.sellerWhatsapp || publishForm.sellerPhone,
+          sellerType: publishForm.sellerType,
+        });
+        if (!res.ok) {
+          setInterError(res.error || "Não foi possível publicar o anúncio no servidor.");
+          return;
+        }
+        setShowPublishModal(false);
+        setInterNotice(
+          `Anúncio ${res.record?.id ? `${res.record.id} ` : ""}submetido com sucesso! Passará pela moderação da equipa Resolve Express.`
+        );
+        return;
       }
 
       const newListing: IntermediaryListing = {
@@ -110,7 +167,7 @@ export function Intermediario() {
         province: publishForm.province,
         municipio: publishForm.municipio,
         bairro: publishForm.bairro,
-        images,
+        images: rawImages,
         features,
         sellerName: publishForm.sellerName || "Anunciante",
         sellerPhone: publishForm.sellerPhone,
@@ -127,7 +184,9 @@ export function Intermediario() {
       }));
 
       setShowPublishModal(false);
-      alert(`Anúncio ${newListing.id} submetido com sucesso! Passará pela moderação da equipa da Resolve Express para verificação de autenticidade.`);
+      setInterNotice(`Anúncio ${newListing.id} submetido com sucesso!`);
+    } catch (ex: any) {
+      setInterError(ex?.message || "Erro ao publicar anúncio.");
     } finally {
       setPublishSubmitting(false);
     }
@@ -137,8 +196,38 @@ export function Intermediario() {
   const handleNegotiationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeListing) return;
+    setInterError(null);
+    setInterNotice(null);
+    if (isSupabaseConfigured() && !store.currentUser) {
+      setShowNegotiationModal(false);
+      setInterError("Inicie sessão primeiro para submeter uma proposta de intermediação.");
+      go("/entrar");
+      return;
+    }
     setNegotiationSubmitting(true);
     try {
+      if (isSupabaseConfigured()) {
+        const res = await callPortalAction("submit_intermediary_negotiation", {
+          listingId: activeListing.id,
+          buyerName: negotiationForm.buyerName,
+          buyerPhone: negotiationForm.buyerPhone,
+          buyerWhatsapp: negotiationForm.buyerWhatsapp || negotiationForm.buyerPhone,
+          offeredPriceAOA: Number(negotiationForm.offeredPriceAOA),
+          inspectionRequested: negotiationForm.inspectionRequested,
+          escrowRequested: negotiationForm.escrowRequested,
+          notes: negotiationForm.notes,
+        });
+        if (!res.ok) {
+          setInterError(res.error || "Não foi possível registar a proposta de intermediação.");
+          return;
+        }
+        setShowNegotiationModal(false);
+        setInterNotice(
+          `Proposta de intermediação ${res.record?.id ? `${res.record.id} ` : ""}registada com sucesso! A equipa entrará em contacto para coordenar a vistoria.`
+        );
+        return;
+      }
+
       const cat = store.intermediaryCategories?.find((c) => c.id === activeListing.categoryId);
       const commissionRate = (cat?.suggestedCommissionPercent || 3) / 100;
       const agreedCommissionAOA = Math.round(Number(negotiationForm.offeredPriceAOA) * commissionRate);
@@ -173,7 +262,7 @@ export function Intermediario() {
       }));
 
       setShowNegotiationModal(false);
-      alert(`Proposta de intermediação ${newNeg.id} registada com sucesso! A equipa da Resolve Express contactará comprador e vendedor para coordenar a vistoria física e garantia.`);
+      setInterNotice(`Proposta de intermediação ${newNeg.id} registada com sucesso!`);
     } finally {
       setNegotiationSubmitting(false);
     }
@@ -309,6 +398,22 @@ export function Intermediario() {
 
       {/* Main Content Area */}
       <div className="w-full px-4 pt-8 sm:px-6 lg:px-8 xl:px-10">
+        {interError && (
+          <div className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+            <span>{interError}</span>
+            <button type="button" onClick={() => setInterError(null)} className="font-bold hover:underline">
+              Fechar
+            </button>
+          </div>
+        )}
+        {interNotice && (
+          <div className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+            <span>{interNotice}</span>
+            <button type="button" onClick={() => setInterNotice(null)} className="font-bold hover:underline">
+              Fechar
+            </button>
+          </div>
+        )}
         {/* Categories Horizontal Carousel */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-3">
@@ -711,6 +816,11 @@ export function Intermediario() {
             </div>
 
             <form onSubmit={handlePublishSubmit} className="overflow-y-auto p-4 sm:p-6 space-y-4">
+              {interError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {interError}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-700">Título do Anúncio *</label>
                 <input
@@ -924,6 +1034,11 @@ export function Intermediario() {
             </div>
 
             <form onSubmit={handleNegotiationSubmit} className="mt-4 space-y-4">
+              {interError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {interError}
+                </div>
+              )}
               <div className="rounded-xl bg-slate-50 p-3 border border-slate-200 text-xs">
                 <span className="text-slate-500">Bem selecionado:</span>
                 <p className="font-bold text-slate-900">{activeListing.title}</p>

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Icon, go, Btn, Field, inputCls, Empty } from "../ui/kit";
 import { useStore, formatCurrency, kz } from "../lib/store";
+import { isSupabaseConfigured } from "../lib/supabase";
+import { callPortalAction } from "../lib/portalApi";
 import { StatusPill } from "./Other";
 
 export function PartnerPortal({ initialTab }: { initialTab?: any }) {
@@ -48,6 +50,8 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
   const [ibanInput, setIbanInput] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState(25000);
   const [withdrawSuccess, setWithdrawSuccess] = useState(false);
+  const [partnerError, setPartnerError] = useState<string | null>(null);
+  const [partnerBusy, setPartnerBusy] = useState(false);
 
   const proName = store.currentUser?.name || "Profissional Parceiro";
   const proInitials = proName
@@ -57,12 +61,28 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
     .map((p) => p[0]?.toUpperCase() || "")
     .join("") || "PR";
 
-  // Available jobs for independent partners
+  const isAdminUser =
+    store.currentUser?.role === "ADMIN" || store.currentUser?.role === "SUPER_ADMIN";
+  const proNameNorm = proName.trim().toLowerCase();
+  const isOwnedBooking = (b: (typeof store.bookings)[number]) =>
+    isAdminUser ||
+    Boolean(b.partnerId && b.partnerId === store.currentUser?.id) ||
+    Boolean(b.assignedTo && proNameNorm && b.assignedTo.toLowerCase().includes(proNameNorm));
+
+  // Multi-tenant isolated bookings for this independent partner
   const partnerBookings = store.bookings.filter(
-    (b) => b.provider === "INDEPENDENT_PARTNER" || b.assignedType === "PARTNER"
+    (b) =>
+      isOwnedBooking(b) &&
+      (b.provider === "INDEPENDENT_PARTNER" ||
+        b.assignedType === "PARTNER" ||
+        b.partnerId === store.currentUser?.id)
   );
   const unassignedPartnerJobs = store.bookings.filter(
-    (b) => b.provider === "INDEPENDENT_PARTNER" && !b.assignedTo && b.status !== "Cancelado"
+    (b) =>
+      b.provider === "INDEPENDENT_PARTNER" &&
+      !b.partnerId &&
+      !b.assignedTo &&
+      b.status === "Recebido"
   );
   const ratedPartnerBookings = partnerBookings.filter((b) => typeof b.rating === "number" && b.rating > 0);
   const avgPartnerRating =
@@ -70,18 +90,40 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
       ? (ratedPartnerBookings.reduce((sum, b) => sum + (b.rating || 0), 0) / ratedPartnerBookings.length).toFixed(1)
       : null;
 
-  const handleAcceptJob = (bookingId: string) => {
+  const handleAcceptJob = async (bookingId: string) => {
+    setPartnerError(null);
+    const assignedLabel = `${proName} (Técnico Parceiro)`;
+    const note = `Aceite pelo Parceiro ${proName}`;
+    if (isSupabaseConfigured()) {
+      setPartnerBusy(true);
+      try {
+        const res = await callPortalAction("partner_update_booking_status", {
+          bookingId,
+          status: "Confirmado",
+          assignedTo: assignedLabel,
+          assignPartnerId: store.currentUser?.id,
+          note,
+        });
+        if (!res.ok) {
+          setPartnerError(res.error || "Não foi possível aceitar este pedido no servidor.");
+          return;
+        }
+      } finally {
+        setPartnerBusy(false);
+      }
+    }
     setStore((st) => ({
       bookings: st.bookings.map((b) =>
         b.id === bookingId
           ? {
               ...b,
               status: "Confirmado",
-              assignedTo: `${proName} (Técnico Parceiro)`,
+              partnerId: st.currentUser?.id,
+              assignedTo: assignedLabel,
               assignedType: "PARTNER",
               history: [
                 ...b.history,
-                { at: new Date().toISOString(), status: "Confirmado", note: `Aceite pelo Parceiro ${proName}` },
+                { at: new Date().toISOString(), status: "Confirmado", note },
               ],
             }
           : b
@@ -89,15 +131,37 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
     }));
   };
 
-  const handleRejectJob = (bookingId: string) => {
+  const handleRejectJob = async (bookingId: string) => {
+    setPartnerError(null);
+    const note = "Recusado por um parceiro - aguarda redistribuição";
+    if (isSupabaseConfigured()) {
+      setPartnerBusy(true);
+      try {
+        const res = await callPortalAction("partner_update_booking_status", {
+          bookingId,
+          status: "Recebido",
+          reject: true,
+          note,
+        });
+        if (!res.ok) {
+          setPartnerError(res.error || "Não foi possível atualizar o pedido no servidor.");
+          return;
+        }
+      } finally {
+        setPartnerBusy(false);
+      }
+    }
     setStore((st) => ({
       bookings: st.bookings.map((b) =>
         b.id === bookingId
           ? {
               ...b,
+              status: "Recebido",
+              partnerId: undefined,
+              assignedTo: undefined,
               history: [
                 ...b.history,
-                { at: new Date().toISOString(), status: b.status, note: "Recusado por um parceiro - aguarda redistribuição" },
+                { at: new Date().toISOString(), status: "Recebido", note },
               ],
             }
           : b
@@ -129,6 +193,18 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
 
   return (
     <div className="w-full px-4 py-8 sm:px-6 lg:px-8 xl:px-10">
+      {partnerError && (
+        <div className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+          <span>{partnerError}</span>
+          <button
+            type="button"
+            onClick={() => setPartnerError(null)}
+            className="font-bold hover:underline"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
       {/* Partner Header */}
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-[calc(var(--radius)*1.5)] border border-border bg-paper p-6 shadow-xs">
         <div className="flex items-center gap-4">
@@ -225,6 +301,7 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
                       <Btn
                         kind="ghost"
                         className="min-h-10 text-destructive"
+                        disabled={partnerBusy}
                         onClick={() => handleRejectJob(job.id)}
                       >
                         Recusar
@@ -232,6 +309,7 @@ export function PartnerPortal({ initialTab }: { initialTab?: any }) {
                       <Btn
                         kind="action"
                         className="min-h-10"
+                        disabled={partnerBusy}
                         onClick={() => handleAcceptJob(job.id)}
                       >
                         Aceitar Trabalho

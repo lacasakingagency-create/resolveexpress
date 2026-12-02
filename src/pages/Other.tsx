@@ -13,7 +13,12 @@ import { CATEGORIES, LEGAL_DOCS } from "../lib/data";
 import { useStore, getSupportContactInfo, waLink, formatCurrency } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { PaymentCheckoutModal } from "../ui/PaymentCheckoutModal";
-import { isSupabaseConfigured, syncBookingToSupabaseStrict } from "../lib/supabase";
+import {
+  isSupabaseConfigured,
+  syncBookingToSupabaseStrict,
+  confirmWalletPaidTargetStrict,
+} from "../lib/supabase";
+import { callPortalAction, uploadPortalAssetIfDataUrl } from "../lib/portalApi";
 
 const STATUS_CLS: Record<string, string> = {
   Recebido: "bg-mist text-primary",
@@ -198,6 +203,18 @@ export function Orders() {
               if (!res.ok) {
                 throw new Error(res.error || "Não foi possível atualizar o pagamento no servidor.");
               }
+              if (paymentResult.reference?.startsWith("WAL-")) {
+                const walConfirm = await confirmWalletPaidTargetStrict({
+                  itemType: "booking",
+                  itemId: payBooking.id,
+                  reference: paymentResult.reference,
+                });
+                if (!walConfirm.ok) {
+                  throw new Error(
+                    walConfirm.error || "Falha ao confirmar débito de carteira no agendamento."
+                  );
+                }
+              }
             }
             setStore((st) => ({
               bookings: st.bookings.map((b) => (b.id === payBooking.id ? updated : b)),
@@ -238,12 +255,15 @@ export function Partner() {
     certs: [],
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
 
   const set = (k: string) => (e: any) =>
     setForm({ ...form, [k]: e.target.value });
 
-  const submit = () => {
+  const submit = async () => {
+    setSubmitError(null);
     const err: Record<string, string> = {};
     if (form.name.trim().length < 3) err.name = "Nome completo.";
     if (!/^9\d{8}$/.test(form.phone.replace(/\D/g, "")))
@@ -256,15 +276,81 @@ export function Partner() {
     if (form.exp.trim().length < 10)
       err.exp = "Conte-nos a sua experiência.";
     setErrors(err);
-    if (!Object.keys(err).length) {
-      setStore((st) => ({
-        applications: [
-          { ...form, at: new Date().toISOString(), status: "Pendente" },
-          ...st.applications,
-        ],
-      }));
-      setDone(true);
+    if (Object.keys(err).length) return;
+
+    if (isSupabaseConfigured()) {
+      setSubmitting(true);
+      try {
+        const idDocUp = await uploadPortalAssetIfDataUrl(
+          form.id,
+          "partner-document",
+          "applications"
+        );
+        if (!idDocUp.ok) {
+          setSubmitError(idDocUp.error || "Falha ao carregar o documento de identificação.");
+          return;
+        }
+        const photoUp = await uploadPortalAssetIfDataUrl(
+          form.photo,
+          "partner-document",
+          "applications"
+        );
+        if (!photoUp.ok) {
+          setSubmitError(photoUp.error || "Falha ao carregar a fotografia.");
+          return;
+        }
+        const certUrls: string[] = [];
+        for (const c of form.certs) {
+          if (c) {
+            const certUp = await uploadPortalAssetIfDataUrl(
+              c,
+              "partner-document",
+              "applications"
+            );
+            if (!certUp.ok) {
+              setSubmitError(certUp.error || "Falha ao carregar um dos certificados.");
+              return;
+            }
+            if (certUp.url) certUrls.push(certUp.url);
+          }
+        }
+
+        const res = await callPortalAction("submit_partner_application", {
+          name: form.name.trim(),
+          phone: form.phone.trim(),
+          email: form.email.trim(),
+          city: form.city.trim() || "Huambo",
+          skills: form.skills,
+          exp: form.exp.trim(),
+          refs: form.refs.trim(),
+          idDoc: idDocUp.url,
+          photo: photoUp.url,
+          certs: certUrls,
+        });
+        if (!res.ok) {
+          setSubmitError(
+            res.error || "Não foi possível gravar a candidatura no servidor."
+          );
+          return;
+        }
+        setDone(true);
+      } catch (ex: any) {
+        setSubmitError(
+          ex?.message || "Erro ao enviar documentos da candidatura."
+        );
+      } finally {
+        setSubmitting(false);
+      }
+      return;
     }
+
+    setStore((st) => ({
+      applications: [
+        { ...form, at: new Date().toISOString(), status: "Pendente" },
+        ...st.applications,
+      ],
+    }));
+    setDone(true);
   };
 
   if (!store.currentUser) {
@@ -404,8 +490,15 @@ export function Partner() {
             onFiles={(f) => setForm({ ...form, certs: f })}
           />
         </Field>
+        {submitError && (
+          <div className="@3xl:col-span-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
+            {submitError}
+          </div>
+        )}
         <div className="@3xl:col-span-2">
-          <Btn onClick={submit}>{t("partner_banner_btn")}</Btn>
+          <Btn onClick={submit} disabled={submitting}>
+            {submitting ? "A enviar candidatura..." : t("partner_banner_btn")}
+          </Btn>
         </div>
       </div>
     </Section>

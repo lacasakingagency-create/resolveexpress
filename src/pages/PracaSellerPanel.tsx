@@ -12,16 +12,20 @@ import {
   useStore,
   formatCurrency,
   kz,
+  hydrateProductsFromSupabase,
   type StoreState,
   type ProductOrderRecord,
 } from "../lib/store";
 import { ImageUploader } from "../ui/ImageUploader";
+import { callPortalAction, uploadPortalAssetIfDataUrl } from "../lib/portalApi";
+import { isSupabaseConfigured } from "../lib/supabase";
 
 export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: string }) {
   const [store, setStore] = useStore();
   const [tab, setTab] = useState<"overview" | "products" | "orders" | "finances" | "calculadora" | "settings">(
     (initialTab as any) || "overview"
   );
+  const [panelError, setPanelError] = useState<string | null>(null);
 
   // Current logged in seller profile (strictly matched to authenticated user)
   const currentSeller: SellerRecord | undefined = useMemo(() => {
@@ -142,83 +146,75 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
   };
 
   // Save Product (Create or Edit)
-  const handleSaveProduct = (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPanelError(null);
     if (!pName.trim() || pPrice <= 0) return;
 
     const matchedCat = store.pracaCategories?.find(
       (c) => c.name.toLowerCase() === pCategory.toLowerCase()
     );
 
+    let resolvedImg = pImage.trim();
+    if (resolvedImg.startsWith("data:") && isSupabaseConfigured()) {
+      const upRes = await uploadPortalAssetIfDataUrl(resolvedImg, "public-asset", "products");
+      if (!upRes.ok) {
+        setPanelError(upRes.error || "Não foi possível carregar a imagem do produto.");
+        return;
+      }
+      resolvedImg = upRes.url;
+    }
+
+    const productId = editingProduct?.id || `PRACA-PROD-${Date.now()}`;
+    const productPayload: Product = {
+      id: productId,
+      name: pName.trim(),
+      category: pCategory,
+      pracaCategoryId: matchedCat?.id || editingProduct?.pracaCategoryId,
+      subcategory: pSubcategory.trim() || undefined,
+      description: pDescription.trim(),
+      priceAOA: Number(pPrice),
+      promotionalPriceAOA: pPromoPrice ? Number(pPromoPrice) : undefined,
+      available: editingProduct?.available ?? true,
+      stock: Number(pStock),
+      sellerName: currentSeller?.storeName || "",
+      sellerId: currentSeller?.id || "",
+      sellerType: "PRACA_SELLER",
+      image: resolvedImg,
+      imageFit: pImageFit,
+      sku: pSku.trim(),
+      brand: pBrand.trim(),
+      condition: pCondition,
+      unit: pUnit.trim(),
+      deliveryLocation: pDeliveryLocation.trim(),
+      estimatedDelivery: pEstimatedDelivery.trim(),
+      deliveryOption: pDeliveryOption,
+      warranty: pWarranty.trim() || undefined,
+      badge: pShortDesc.trim() || undefined,
+      isPraca: true,
+      rating: editingProduct?.rating ?? 0,
+      reviewsCount: editingProduct?.reviewsCount ?? 0,
+      platformCommissionRate: platformRate,
+      affiliateCommissionRate: affiliateRate,
+      status: editingProduct?.status || "ATIVO",
+    };
+
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("save_seller_product", productPayload);
+      if (!res.ok) {
+        setPanelError(res.error || "Falha ao guardar produto no Supabase.");
+        return;
+      }
+      await hydrateProductsFromSupabase();
+    }
+
     if (editingProduct && editingProduct.id) {
-      // Edit existing
       setStore((st) => ({
-        products: st.products.map((p) =>
-          p.id === editingProduct.id
-            ? {
-                ...p,
-                name: pName.trim(),
-                category: pCategory,
-                pracaCategoryId: matchedCat?.id || p.pracaCategoryId,
-                subcategory: pSubcategory.trim() || undefined,
-                description: pDescription.trim(),
-                priceAOA: Number(pPrice),
-                promotionalPriceAOA: pPromoPrice ? Number(pPromoPrice) : undefined,
-                stock: Number(pStock),
-                sku: pSku.trim(),
-                brand: pBrand.trim(),
-                condition: pCondition,
-                image: pImage.trim(),
-                imageFit: pImageFit,
-                unit: pUnit.trim(),
-                deliveryLocation: pDeliveryLocation.trim(),
-                estimatedDelivery: pEstimatedDelivery.trim(),
-                deliveryOption: pDeliveryOption,
-                warranty: pWarranty.trim() || undefined,
-                badge: pShortDesc.trim() || undefined,
-                platformCommissionRate: platformRate,
-                affiliateCommissionRate: affiliateRate,
-              }
-            : p
-        ),
+        products: st.products.map((p) => (p.id === editingProduct.id ? { ...p, ...productPayload } : p)),
       }));
     } else {
-      // Create new
-      const newProd: Product = {
-        id: `PRACA-PROD-${Date.now()}`,
-        name: pName.trim(),
-        category: pCategory,
-        pracaCategoryId: matchedCat?.id,
-        subcategory: pSubcategory.trim() || undefined,
-        description: pDescription.trim(),
-        priceAOA: Number(pPrice),
-        promotionalPriceAOA: pPromoPrice ? Number(pPromoPrice) : undefined,
-        available: true,
-        stock: Number(pStock),
-        sellerName: currentSeller?.storeName || "",
-        sellerId: currentSeller?.id || "",
-        sellerType: "PRACA_SELLER",
-        image: pImage.trim(),
-        imageFit: pImageFit,
-        sku: pSku.trim(),
-        brand: pBrand.trim(),
-        condition: pCondition,
-        unit: pUnit.trim(),
-        deliveryLocation: pDeliveryLocation.trim(),
-        estimatedDelivery: pEstimatedDelivery.trim(),
-        deliveryOption: pDeliveryOption,
-        warranty: pWarranty.trim() || undefined,
-        badge: pShortDesc.trim() || undefined,
-        isPraca: true,
-        rating: 0,
-        reviewsCount: 0,
-        platformCommissionRate: platformRate,
-        affiliateCommissionRate: affiliateRate,
-        status: "ATIVO",
-      };
-
       setStore((st) => ({
-        products: [newProd, ...st.products],
+        products: [productPayload, ...st.products.filter((p) => p.id !== productPayload.id)],
       }));
     }
 
@@ -226,16 +222,37 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
   };
 
   // Toggle Product Visibility
-  const handleToggleProduct = (prodId: string) => {
+  const handleToggleProduct = async (prodId: string) => {
+    setPanelError(null);
+    const target = store.products.find((p) => p.id === prodId);
+    const nextAvail = target ? !target.available : true;
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("toggle_seller_product", {
+        productId: prodId,
+        available: nextAvail,
+      });
+      if (!res.ok) {
+        setPanelError(res.error || "Falha ao alterar visibilidade do produto.");
+        return;
+      }
+    }
     setStore((st) => ({
       products: st.products.map((p) =>
-        p.id === prodId ? { ...p, available: !p.available } : p
+        p.id === prodId ? { ...p, available: nextAvail } : p
       ),
     }));
   };
 
   // Archive Product (does not delete sales history)
-  const handleArchiveProduct = (prodId: string) => {
+  const handleArchiveProduct = async (prodId: string) => {
+    setPanelError(null);
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("archive_seller_product", { productId: prodId });
+      if (!res.ok) {
+        setPanelError(res.error || "Falha ao arquivar produto.");
+        return;
+      }
+    }
     setStore((st) => ({
       products: st.products.map((p) =>
         p.id === prodId ? { ...p, status: "ARQUIVADO" as const, available: false } : p
@@ -244,22 +261,50 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
   };
 
   // Update Stock Delta
-  const handleUpdateStock = (prodId: string, delta: number) => {
+  const handleUpdateStock = async (prodId: string, delta: number) => {
+    setPanelError(null);
+    const target = store.products.find((p) => p.id === prodId);
+    const nextStock = Math.max(0, (target?.stock || 0) + delta);
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("update_seller_product_stock", {
+        productId: prodId,
+        stock: nextStock,
+      });
+      if (!res.ok) {
+        setPanelError(res.error || "Falha ao atualizar stock do produto.");
+        return;
+      }
+    }
     setStore((st) => ({
       products: st.products.map((p) =>
-        p.id === prodId ? { ...p, stock: Math.max(0, p.stock + delta) } : p
+        p.id === prodId ? { ...p, stock: nextStock } : p
       ),
     }));
   };
 
   // Update Order Status
-  const handleUpdateOrderStatus = (
+  const handleUpdateOrderStatus = async (
     orderId: string,
     newStatus: ProductOrderRecord["orderStatus"]
   ) => {
+    setPanelError(null);
+    let appliedStatus = newStatus;
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("update_seller_order_status", {
+        orderId,
+        orderStatus: newStatus,
+      });
+      if (!res.ok) {
+        setPanelError(res.error || "Falha ao atualizar estado da encomenda.");
+        return;
+      }
+      if (res.orderStatus) {
+        appliedStatus = res.orderStatus as ProductOrderRecord["orderStatus"];
+      }
+    }
     setStore((st) => ({
       productOrders: st.productOrders.map((o) =>
-        o.id === orderId ? { ...o, orderStatus: newStatus } : o
+        o.id === orderId ? { ...o, orderStatus: appliedStatus } : o
       ),
     }));
   };
@@ -273,9 +318,30 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
   const [payoutHolder, setPayoutHolder] = useState(currentSeller?.ownerName || currentSeller?.storeName || "");
   const [payoutSuccess, setPayoutSuccess] = useState(false);
 
-  const handleRequestPayout = (e: React.FormEvent) => {
+  const handleRequestPayout = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPanelError(null);
     if (!currentSeller || payoutAmount <= 0 || payoutAmount > currentSeller.netBalanceAOA) return;
+
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("request_seller_payout", {
+        amountAOA: Number(payoutAmount),
+        method: payoutMethod,
+        bankName: payoutBank,
+        iban: payoutIban,
+        accountHolder: payoutHolder,
+      });
+      if (!res.ok) {
+        setPanelError(res.error || "Falha ao submeter pedido de levantamento.");
+        return;
+      }
+      setPayoutSuccess(true);
+      setTimeout(() => {
+        setPayoutSuccess(false);
+        setShowPayoutModal(false);
+      }, 2000);
+      return;
+    }
 
     const newRequest: PracaPayoutRequest = {
       id: `PAY-PRACA-${Date.now().toString().slice(-6)}`,
@@ -371,6 +437,16 @@ export function PracaSellerPanel({ initialTab = "overview" }: { initialTab?: str
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-20">
+      {panelError && (
+        <div className="mx-auto max-w-6xl px-4 pt-4">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
+            <span>{panelError}</span>
+            <button type="button" onClick={() => setPanelError(null)} className="underline font-bold">
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
       {/* Header do Painel */}
       <div className="bg-gradient-to-r from-primary via-slate-900 to-[#12365A] text-white pt-6 pb-12 px-4 sm:px-6 lg:px-8 xl:px-10 border-b border-white/10">
         <div className="w-full">

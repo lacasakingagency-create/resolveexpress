@@ -377,8 +377,11 @@ export async function getPrivateAssetSignedUrl(
     return { ok: false, code: authCheck.code, error: authCheck.error };
   }
 
-  // Partner documents must only be requested by the owning partner or staff/admin
-  if (bucketId === "partner-documents" && !STAFF_UPLOAD_ROLES.has(authCheck.role)) {
+  // Private user/partner documents and payment proofs must only be requested by the owner or staff/admin
+  if (
+    (bucketId === "partner-documents" || bucketId === "payment-proofs") &&
+    !STAFF_UPLOAD_ROLES.has(authCheck.role)
+  ) {
     const cleanPath = storagePath.replace(/^\/+/, "");
     const ownerPrefix = cleanPath.split("/")[0];
     if (ownerPrefix !== authCheck.userId) {

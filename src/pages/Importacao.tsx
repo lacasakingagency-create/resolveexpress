@@ -1,6 +1,8 @@
 import React, { useState } from "react";
-import { Icon, Btn, Field, inputCls, Section } from "../ui/kit";
+import { Icon, Btn, Field, inputCls, Section, go } from "../ui/kit";
 import { useStore, kz, waLink, getSupportContactInfo } from "../lib/store";
+import { isSupabaseConfigured } from "../lib/supabase";
+import { callPortalAction, uploadPortalAssetIfDataUrl } from "../lib/portalApi";
 import { ImageUploader } from "../ui/ImageUploader";
 import { VirtualCardRequest, ImportQuoteRequest, ANGOLA_PROVINCES } from "../lib/data";
 import { useI18n } from "../lib/i18n";
@@ -45,16 +47,47 @@ export function Importacao() {
   });
   const [importSubmitting, setImportSubmitting] = useState(false);
   const [importSuccessId, setImportSuccessId] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
 
   // Submeter Pedido de Cartão Virtual
   const handleSubmitCard = async (e: React.FormEvent) => {
     e.preventDefault();
+    setImportError(null);
+    setImportNotice(null);
     if (!cardForm.name || !cardForm.phone) {
-      alert("Por favor preencha o seu nome e telefone para contacto.");
+      setImportError("Por favor preencha o seu nome e telefone para contacto.");
+      return;
+    }
+    if (isSupabaseConfigured() && !store.currentUser) {
+      setImportError("Inicie sessão primeiro para submeter o seu pedido de cartão virtual.");
+      go("/entrar");
       return;
     }
     setCardSubmitting(true);
     try {
+      if (isSupabaseConfigured()) {
+        const res = await callPortalAction("submit_virtual_card_request", {
+          customerName: cardForm.name,
+          phone: cardForm.phone,
+          whatsapp: cardForm.whatsapp || cardForm.phone,
+          email: cardForm.email,
+          province: cardForm.province,
+          municipio: cardForm.municipio,
+          purpose: cardForm.purpose,
+          preferredCardProvider: cardForm.preferredProvider,
+          notes: cardForm.notes,
+        });
+        if (!res.ok) {
+          setImportError(res.error || "Não foi possível gravar o pedido de cartão virtual.");
+          return;
+        }
+        setCardSuccess(true);
+        setShowCardModal(false);
+        setImportNotice("Solicitação de assistência recebida com sucesso! A nossa equipa entrará em contacto em breve.");
+        return;
+      }
+
       const newRequest: VirtualCardRequest = {
         id: `VCR-${new Date().getFullYear()}-${String(store.virtualCardRequests?.length + 1 || 1).padStart(4, "0")}`,
         customerName: cardForm.name,
@@ -76,7 +109,7 @@ export function Importacao() {
 
       setCardSuccess(true);
       setShowCardModal(false);
-      alert("Solicitação de assistência recebida com sucesso! A nossa equipa de consultoria entrará em contacto nas próximas 2 horas.");
+      setImportNotice("Solicitação de assistência recebida com sucesso! A nossa equipa entrará em contacto em breve.");
     } finally {
       setCardSubmitting(false);
     }
@@ -85,12 +118,61 @@ export function Importacao() {
   // Submeter Cotação de Importação
   const handleSubmitImport = async (e: React.FormEvent) => {
     e.preventDefault();
+    setImportError(null);
+    setImportNotice(null);
     if (!importForm.productName || !importForm.phone) {
-      alert("Por favor indique o nome do produto e o seu telefone.");
+      setImportError("Por favor indique o nome do produto e o seu telefone.");
+      return;
+    }
+    if (isSupabaseConfigured() && !store.currentUser) {
+      setImportError("Inicie sessão primeiro para registar o pedido de cotação de importação.");
+      go("/entrar");
       return;
     }
     setImportSubmitting(true);
     try {
+      if (isSupabaseConfigured()) {
+        let uploadedPhotoUrl = "";
+        if (importForm.photoUrl) {
+          const photoUp = await uploadPortalAssetIfDataUrl(
+            importForm.photoUrl,
+            "partner-document",
+            "importacao"
+          );
+          if (!photoUp.ok) {
+            setImportError(photoUp.error || "Não foi possível enviar a foto do artigo.");
+            return;
+          }
+          uploadedPhotoUrl = photoUp.url;
+        }
+        const res = await callPortalAction("submit_import_quote", {
+          customerName: importForm.name,
+          phone: importForm.phone,
+          whatsapp: importForm.whatsapp || importForm.phone,
+          email: importForm.email,
+          productName: importForm.productName,
+          productUrl: importForm.productUrl,
+          photoUrl: uploadedPhotoUrl,
+          quantity: Number(importForm.quantity) || 1,
+          originCountryOrStore: importForm.originCountryOrStore,
+          deliveryProvince: importForm.province,
+          deliveryMunicipio: importForm.municipio,
+          deliveryAddress: importForm.address,
+          specifications: importForm.specifications,
+        });
+        if (!res.ok) {
+          setImportError(res.error || "Não foi possível gravar a cotação de importação.");
+          return;
+        }
+        const quoteId = String(res.record?.id || "");
+        setImportSuccessId(quoteId || "REC");
+        setActiveTab("minhas-cotacoes");
+        setImportNotice(
+          `Pedido de cotação ${quoteId ? `nº ${quoteId} ` : ""}registado com sucesso! A equipa irá analisar fornecedores e emitir a cotação.`
+        );
+        return;
+      }
+
       const newQuote: ImportQuoteRequest = {
         id: `IMP-${new Date().getFullYear()}-${String(store.importQuotes?.length + 1 || 1).padStart(6, "0")}`,
         customerName: importForm.name,
@@ -116,14 +198,27 @@ export function Importacao() {
 
       setImportSuccessId(newQuote.id);
       setActiveTab("minhas-cotacoes");
-      alert(`Pedido de cotação nº ${newQuote.id} registado com sucesso! A equipa da Resolve Express irá analisar fornecedores e emitir a cotação detalhada.`);
+      setImportNotice(`Pedido de cotação nº ${newQuote.id} registado com sucesso!`);
+    } catch (ex: any) {
+      setImportError(ex?.message || "Erro ao submeter pedido de cotação.");
     } finally {
       setImportSubmitting(false);
     }
   };
 
   // Aprovar Cotação
-  const handleApproveQuote = (quoteId: string) => {
+  const handleApproveQuote = async (quoteId: string) => {
+    setImportError(null);
+    setImportNotice(null);
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("approve_import_quote", { quoteId });
+      if (!res.ok) {
+        setImportError(res.error || "Não foi possível aprovar a cotação no servidor.");
+        return;
+      }
+      setImportNotice("Cotação aprovada com sucesso! A nossa equipa entrará em contacto para finalizar o pagamento e envio.");
+      return;
+    }
     update((s) => ({
       importQuotes: (s.importQuotes || []).map((q) =>
         q.id === quoteId
@@ -135,12 +230,18 @@ export function Importacao() {
           : q
       ),
     }));
-    alert("Cotação aprovada com sucesso! A nossa equipa entrará em contacto para finalizar os detalhes de pagamento e início do transporte.");
+    setImportNotice("Cotação aprovada com sucesso! A nossa equipa entrará em contacto para finalizar o pagamento e envio.");
   };
 
-  // Lista de cotações para o utilizador atual (ou todas se for admin/cliente demo)
+  // Lista de cotações apenas para o utilizador autenticado (ou equipa/admin)
   const myQuotes = (store.importQuotes || []).filter(
-    (q) => !store.currentUser || q.phone === store.currentUser.phone || q.email === store.currentUser.email || store.currentUser.role === "SUPER_ADMIN"
+    (q) =>
+      Boolean(store.currentUser) &&
+      (q.userId === store.currentUser?.id ||
+        q.phone === store.currentUser?.phone ||
+        q.email === store.currentUser?.email ||
+        store.currentUser?.role === "SUPER_ADMIN" ||
+        store.currentUser?.role === "ADMIN")
   );
 
   const importacaoHero = store.sectionHeroes?.importacao;
@@ -224,6 +325,22 @@ export function Importacao() {
       </div>
 
       <div className="w-full px-4 pt-10 sm:px-6 lg:px-8 xl:px-10">
+        {importError && (
+          <div className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+            <span>{importError}</span>
+            <button type="button" onClick={() => setImportError(null)} className="font-bold hover:underline">
+              Fechar
+            </button>
+          </div>
+        )}
+        {importNotice && (
+          <div className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+            <span>{importNotice}</span>
+            <button type="button" onClick={() => setImportNotice(null)} className="font-bold hover:underline">
+              Fechar
+            </button>
+          </div>
+        )}
         {/* =========================================================
             ABA 1: IMPORTAÇÃO POR ENCOMENDA
         ========================================================= */}
@@ -554,6 +671,11 @@ export function Importacao() {
                   </div>
 
                   <form onSubmit={handleSubmitCard} className="mt-4 space-y-4">
+                    {importError && (
+                      <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                        {importError}
+                      </div>
+                    )}
                     <div>
                       <label className="text-xs font-bold text-slate-700">Nome Completo *</label>
                       <input

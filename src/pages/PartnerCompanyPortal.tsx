@@ -1,11 +1,20 @@
 import { useState, useEffect } from "react";
 import { Icon, go, Btn, Field, inputCls, Empty } from "../ui/kit";
-import { useStore, formatCurrency, kz, getSupportContactInfo } from "../lib/store";
+import {
+  useStore,
+  formatCurrency,
+  kz,
+  getSupportContactInfo,
+  hydrateProductsFromSupabase,
+} from "../lib/store";
 import { PRODUCT_CATEGORIES, type Product } from "../lib/data";
 import { ImageUploader } from "../ui/ImageUploader";
+import { callPortalAction, uploadPortalAssetIfDataUrl } from "../lib/portalApi";
+import { isSupabaseConfigured } from "../lib/supabase";
 
 export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
   const [store, setStore] = useStore();
+  const [portalError, setPortalError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
     | "painel"
     | "perfil"
@@ -144,9 +153,20 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
       ? (ratedCompanyProducts.reduce((sum, p) => sum + (p.rating || 0), 0) / ratedCompanyProducts.length).toFixed(1)
       : null;
 
-  const handleCreateProduct = (e: React.FormEvent) => {
+  const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPortalError(null);
     if (!newProdName.trim() || newProdPrice <= 0) return;
+
+    let resolvedImg = newProdImg.trim();
+    if (resolvedImg.startsWith("data:") && isSupabaseConfigured()) {
+      const upRes = await uploadPortalAssetIfDataUrl(resolvedImg, "public-asset", "partner-products");
+      if (!upRes.ok) {
+        setPortalError(upRes.error || "Não foi possível carregar a imagem do produto.");
+        return;
+      }
+      resolvedImg = upRes.url;
+    }
 
     const newProduct: Product = {
       id: `PROD-${Date.now()}`,
@@ -160,15 +180,24 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
       sellerId: partner.id,
       sellerType: "PARTNER",
       category: newProdCat,
-      image: newProdImg,
+      image: resolvedImg,
       imageFit: newProdImgFit,
       deliveryLocation: "Huambo e Arredores",
       estimatedDelivery: "30 a 60 minutos",
       unit: "unidade",
     };
 
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("save_seller_product", newProduct);
+      if (!res.ok) {
+        setPortalError(res.error || "Falha ao cadastrar produto no Supabase.");
+        return;
+      }
+      await hydrateProductsFromSupabase();
+    }
+
     setStore((st) => ({
-      products: [newProduct, ...st.products],
+      products: [newProduct, ...st.products.filter((p) => p.id !== newProduct.id)],
     }));
 
     setNewProdSuccess(true);
@@ -180,27 +209,69 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
     }, 1500);
   };
 
-  const handleUpdateStock = (productId: string, newStock: number) => {
+  const handleUpdateStock = async (productId: string, newStock: number) => {
+    setPortalError(null);
+    const sanitizedStock = Math.max(0, newStock);
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("update_seller_product_stock", {
+        productId,
+        stock: sanitizedStock,
+      });
+      if (!res.ok) {
+        setPortalError(res.error || "Falha ao atualizar stock.");
+        return;
+      }
+    }
     setStore((st) => ({
       products: st.products.map((p) =>
-        p.id === productId ? { ...p, stock: Math.max(0, newStock) } : p
+        p.id === productId ? { ...p, stock: sanitizedStock } : p
       ),
     }));
   };
 
-  const handleUpdateOrderStatus = (
+  const handleUpdateOrderStatus = async (
     orderId: string,
     newStatus: "Em preparação" | "A caminho" | "Entregue" | "Cancelada"
   ) => {
+    setPortalError(null);
+    let appliedStatus = newStatus;
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("update_seller_order_status", {
+        orderId,
+        orderStatus: newStatus,
+      });
+      if (!res.ok) {
+        setPortalError(res.error || "Falha ao atualizar estado da encomenda.");
+        return;
+      }
+      if (res.orderStatus) {
+        appliedStatus = res.orderStatus as typeof newStatus;
+      }
+    }
     setStore((st) => ({
       productOrders: st.productOrders.map((o) =>
-        o.id === orderId ? { ...o, orderStatus: newStatus } : o
+        o.id === orderId ? { ...o, orderStatus: appliedStatus } : o
       ),
     }));
   };
 
-  const handleRequestPayout = () => {
+  const handleRequestPayout = async () => {
+    setPortalError(null);
     if (payoutAmount <= 0) return;
+    if (isSupabaseConfigured()) {
+      const res = await callPortalAction("request_partner_payout", {
+        amountAOA: payoutAmount,
+        iban: payoutIban,
+      });
+      if (!res.ok) {
+        setPortalError(res.error || "Falha ao solicitar levantamento bancário.");
+        return;
+      }
+      setPayoutSuccess(true);
+      setTimeout(() => setPayoutSuccess(false), 3000);
+      return;
+    }
+
     setStore((st) => ({
       partnerWallet: {
         ...st.partnerWallet,
@@ -223,6 +294,14 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
 
   return (
     <div className="w-full px-4 py-8 sm:px-6 lg:px-8 xl:px-10">
+      {portalError && (
+        <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
+          <span>{portalError}</span>
+          <button type="button" onClick={() => setPortalError(null)} className="underline font-bold">
+            Fechar
+          </button>
+        </div>
+      )}
       {/* Company Header */}
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-[calc(var(--radius)*1.5)] border border-border bg-paper p-6 shadow-xs">
         <div className="flex items-center gap-4">
@@ -684,7 +763,24 @@ export function PartnerCompanyPortal({ initialTab }: { initialTab?: any }) {
               <Btn
                 kind="ink"
                 className="min-h-10 text-xs"
-                onClick={() => {
+                onClick={async () => {
+                  setPortalError(null);
+                  if (isSupabaseConfigured()) {
+                    const res = await callPortalAction("update_partner_company_profile", {
+                      phone: editPhone.trim(),
+                      email: editEmail.trim(),
+                      manager: editManager.trim(),
+                      commercialName: editCommercialName.trim(),
+                      socialReason: editSocialReason.trim(),
+                    });
+                    if (!res.ok) {
+                      setPortalError(res.error || "Falha ao atualizar dados da empresa.");
+                      return;
+                    }
+                    setProfileSaved(true);
+                    setTimeout(() => setProfileSaved(false), 3000);
+                    return;
+                  }
                   setStore((st) => ({
                     registeredPartners: st.registeredPartners.map((p) =>
                       p.id === partner.id

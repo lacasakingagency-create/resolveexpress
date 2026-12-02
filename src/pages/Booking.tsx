@@ -13,7 +13,11 @@ import { useStore, svcConfig, nextBookingId, kz, type BookingRecord } from "../l
 import { useAuth } from "../lib/AuthContext";
 import { AuthPromptModal } from "../ui/AuthPromptModal";
 import { PaymentCheckoutModal } from "../ui/PaymentCheckoutModal";
-import { isSupabaseConfigured, syncBookingToSupabaseStrict } from "../lib/supabase";
+import {
+  isSupabaseConfigured,
+  syncBookingToSupabaseStrict,
+  confirmWalletPaidTargetStrict,
+} from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 
 const todayISO = () => {
@@ -318,6 +322,19 @@ export function Booking({ id }: { id: string }) {
           res.error || "Não foi possível atualizar os dados de pagamento do agendamento.";
         setBookingError(msg);
         throw new Error(msg);
+      }
+      if (paymentResult.reference?.startsWith("WAL-")) {
+        const walConfirm = await confirmWalletPaidTargetStrict({
+          itemType: "booking",
+          itemId: done.id,
+          reference: paymentResult.reference,
+        });
+        if (!walConfirm.ok) {
+          const msg =
+            walConfirm.error || "Não foi possível confirmar o débito de carteira no servidor.";
+          setBookingError(msg);
+          throw new Error(msg);
+        }
       }
     }
 

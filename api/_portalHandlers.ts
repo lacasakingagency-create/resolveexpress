@@ -191,6 +191,25 @@ function findOwnedEmployee(settings: Record<string, any>, auth: { userId: string
   );
 }
 
+async function safeRelationalWrite(promiseOrBuilder: PromiseLike<{ error?: any }> | any) {
+  try {
+    await promiseOrBuilder;
+  } catch {
+    // Non-fatal compatibility before M02 relational tables are provisioned
+  }
+}
+
+async function upsertPartnerProfileCompat(
+  supabase: any,
+  fullPayload: Record<string, any>,
+  legacyPayload: Record<string, any>
+) {
+  const { error } = await supabase.from("partner_profiles").upsert(fullPayload);
+  if (error && /column .* does not exist/i.test(error.message || "")) {
+    await supabase.from("partner_profiles").upsert(legacyPayload);
+  }
+}
+
 export async function handlePortalAction(
   req: any,
   res: any,
@@ -357,19 +376,39 @@ export async function handlePortalAction(
         auth.userId
       );
 
-      await supabase.from("partner_profiles").upsert({
-        id: auth.userId,
-        company_name: storeName,
-        commercial_name: storeName,
-        nif: newSeller.nifOrBi || null,
-        phone: newSeller.phone,
-        email: newSeller.email,
-        province: newSeller.province,
-        municipio: newSeller.municipio,
-        address: newSeller.address,
-        is_verified: autoApprove,
-        updated_at: now,
-      });
+      await upsertPartnerProfileCompat(
+        supabase,
+        {
+          id: auth.userId,
+          partner_type: "PRACA_SELLER",
+          company_name: storeName,
+          commercial_name: storeName,
+          store_name: storeName,
+          nif: newSeller.nifOrBi || null,
+          phone: newSeller.phone,
+          email: newSeller.email,
+          province: newSeller.province,
+          municipio: newSeller.municipio,
+          address: newSeller.address,
+          is_verified: autoApprove,
+          is_praca_approved: autoApprove,
+          legacy_code: sellerId,
+          updated_at: now,
+        },
+        {
+          id: auth.userId,
+          company_name: storeName,
+          commercial_name: storeName,
+          nif: newSeller.nifOrBi || null,
+          phone: newSeller.phone,
+          email: newSeller.email,
+          province: newSeller.province,
+          municipio: newSeller.municipio,
+          address: newSeller.address,
+          is_verified: autoApprove,
+          updated_at: now,
+        }
+      );
 
       if (auth.dbRole === "cliente") {
         await supabase
@@ -451,6 +490,25 @@ export async function handlePortalAction(
         auth.userId
       );
 
+      await safeRelationalWrite(
+        supabase.from("affiliates").upsert({
+          id: newAffiliate.id,
+          user_id: auth.userId,
+          name: newAffiliate.name,
+          code: newAffiliate.code,
+          email: newAffiliate.email,
+          phone: newAffiliate.phone,
+          whatsapp: newAffiliate.whatsapp,
+          status: newAffiliate.status,
+          default_commission_rate: newAffiliate.defaultCommissionRate,
+          bank_name: newAffiliate.bankAccount.bankName,
+          iban: newAffiliate.bankAccount.iban,
+          account_holder: newAffiliate.bankAccount.holder,
+          created_at: now,
+          updated_at: now,
+        })
+      );
+
       if (auth.dbRole === "cliente") {
         await supabase
           .from("profiles")
@@ -513,6 +571,21 @@ export async function handlePortalAction(
         supabase,
         { ...settings, affiliateLinks: nextLinks },
         auth.userId
+      );
+      await safeRelationalWrite(
+        supabase.from("affiliate_links").upsert({
+          id: newLink.id,
+          affiliate_id: newLink.affiliateId,
+          affiliate_code: newLink.affiliateCode,
+          target_type: newLink.targetType,
+          target_id: newLink.targetId,
+          target_title: newLink.targetTitle,
+          target_price_aoa: newLink.targetPriceAOA,
+          commission_percent: newLink.commissionPercent,
+          estimated_commission_aoa: newLink.estimatedCommissionAOA,
+          url: newLink.url,
+          created_at: now,
+        })
       );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
@@ -583,6 +656,24 @@ export async function handlePortalAction(
           pracaPayoutRequests: nextPayouts,
         },
         auth.userId
+      );
+      await safeRelationalWrite(
+        supabase.from("payout_requests").upsert({
+          id: payoutReq.id,
+          requester_type: "AFFILIATE",
+          requester_id: myAff.id,
+          requested_by_user_id: auth.userId,
+          requester_name: payoutReq.requesterName,
+          account_label: payoutReq.storeOrAffiliateName,
+          amount_aoa: payoutReq.amountAOA,
+          method: payoutReq.method,
+          bank_name: payoutReq.bankName,
+          iban: payoutReq.iban,
+          account_holder: payoutReq.accountHolder,
+          status: "PENDENTE",
+          created_at: now,
+          updated_at: now,
+        })
       );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
@@ -660,6 +751,24 @@ export async function handlePortalAction(
           pracaPayoutRequests: nextPayouts,
         },
         auth.userId
+      );
+      await safeRelationalWrite(
+        supabase.from("payout_requests").upsert({
+          id: payoutReq.id,
+          requester_type: "SELLER",
+          requester_id: mySeller.id,
+          requested_by_user_id: auth.userId,
+          requester_name: payoutReq.requesterName,
+          account_label: payoutReq.storeOrAffiliateName,
+          amount_aoa: payoutReq.amountAOA,
+          method: payoutReq.method,
+          bank_name: payoutReq.bankName,
+          iban: payoutReq.iban,
+          account_holder: payoutReq.accountHolder,
+          status: "PENDENTE",
+          created_at: now,
+          updated_at: now,
+        })
       );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
@@ -855,11 +964,15 @@ export async function handlePortalAction(
       const orderStatus = safeStr(payload.orderStatus, 60);
       const VALID_SELLER_STATUSES = new Set([
         "Recebida",
+        "Confirmada",
         "Confirmada pela Loja",
+        "Em preparação",
         "Em Preparação",
         "Pronta para Levantamento",
+        "A caminho",
         "Em Rota de Entrega",
         "Entregue",
+        "Cancelada",
       ]);
       if (!orderId || !VALID_SELLER_STATUSES.has(orderStatus)) {
         return res.status(400).json({
@@ -905,10 +1018,30 @@ export async function handlePortalAction(
         });
       }
 
-      const { error: updErr } = await supabase
+      let finalStatus = orderStatus;
+      let { error: updErr } = await supabase
         .from("product_orders")
-        .update({ order_status: orderStatus, updated_at: now })
+        .update({ order_status: finalStatus, updated_at: now })
         .eq("id", orderId);
+
+      // Compatibility fallback if remote CHECK constraint precedes M01
+      if (updErr && /product_orders_order_status_check|23514/i.test(updErr.message || "")) {
+        const legacyMap: Record<string, string> = {
+          "Confirmada pela Loja": "Confirmada",
+          "Em Preparação": "Em preparação",
+          "Pronta para Levantamento": "Em preparação",
+          "Em Rota de Entrega": "A caminho",
+        };
+        const mappedStatus = legacyMap[orderStatus];
+        if (mappedStatus) {
+          finalStatus = mappedStatus;
+          const retry = await supabase
+            .from("product_orders")
+            .update({ order_status: mappedStatus, updated_at: now })
+            .eq("id", orderId);
+          updErr = retry.error;
+        }
+      }
 
       if (updErr) {
         return res.status(500).json({
@@ -918,7 +1051,17 @@ export async function handlePortalAction(
         });
       }
 
-      return res.status(200).json({ ok: true, persisted: true, orderId, orderStatus });
+      await safeRelationalWrite(
+        supabase.from("product_order_events").insert({
+          order_id: orderId,
+          status: finalStatus,
+          note: `Estado atualizado para "${finalStatus}" por ${auth.fullName}.`,
+          actor_id: auth.userId,
+          created_at: now,
+        })
+      );
+
+      return res.status(200).json({ ok: true, persisted: true, orderId, orderStatus: finalStatus });
     }
 
     // 9. Register Partner Company
@@ -978,19 +1121,38 @@ export async function handlePortalAction(
         auth.userId
       );
 
-      await supabase.from("partner_profiles").upsert({
-        id: auth.userId,
-        company_name: socialReason,
-        commercial_name: commercialName,
-        nif,
-        phone,
-        email: newPartner.email,
-        province: newPartner.province,
-        municipio: newPartner.municipio,
-        address: newPartner.address,
-        is_verified: false,
-        updated_at: now,
-      });
+      await upsertPartnerProfileCompat(
+        supabase,
+        {
+          id: auth.userId,
+          partner_type: "BUSINESS_PARTNER",
+          company_name: socialReason,
+          commercial_name: commercialName,
+          store_name: commercialName,
+          nif,
+          phone,
+          email: newPartner.email,
+          province: newPartner.province,
+          municipio: newPartner.municipio,
+          address: newPartner.address,
+          is_verified: false,
+          legacy_code: newPartner.id,
+          updated_at: now,
+        },
+        {
+          id: auth.userId,
+          company_name: socialReason,
+          commercial_name: commercialName,
+          nif,
+          phone,
+          email: newPartner.email,
+          province: newPartner.province,
+          municipio: newPartner.municipio,
+          address: newPartner.address,
+          is_verified: false,
+          updated_at: now,
+        }
+      );
 
       if (auth.dbRole === "cliente") {
         await supabase
@@ -1102,6 +1264,23 @@ export async function handlePortalAction(
           }
         }
       }
+      const { data: partnerProfileRow } = await supabase
+        .from("partner_profiles")
+        .select("commission_rate")
+        .eq("id", auth.userId)
+        .maybeSingle();
+      const commissionRate = Math.min(
+        90,
+        Math.max(
+          0,
+          Number(
+            partnerProfileRow?.commission_rate ??
+              settings.partnerWallet?.commissionRate ??
+              15
+          )
+        )
+      );
+
       const alreadyRequested = (settings.pracaPayoutRequests || [])
         .filter(
           (p: any) =>
@@ -1109,7 +1288,11 @@ export async function handlePortalAction(
         )
         .reduce((s: number, p: any) => s + Number(p.amountAOA || 0), 0);
 
-      const estimatedNetAvailable = Math.max(0, Math.round(partnerGross * 0.85) - alreadyRequested);
+      const netFactor = 1 - commissionRate / 100;
+      const estimatedNetAvailable = Math.max(
+        0,
+        Math.round(partnerGross * netFactor) - alreadyRequested
+      );
       if (amount > estimatedNetAvailable) {
         return res.status(400).json({
           ok: false,
@@ -1142,6 +1325,24 @@ export async function handlePortalAction(
         supabase,
         { ...settings, pracaPayoutRequests: nextPayouts },
         auth.userId
+      );
+      await safeRelationalWrite(
+        supabase.from("payout_requests").upsert({
+          id: payoutReq.id,
+          requester_type: "PARTNER_COMPANY",
+          requester_id: existingPartner.id,
+          requested_by_user_id: auth.userId,
+          requester_name: payoutReq.requesterName,
+          account_label: payoutReq.storeOrAffiliateName,
+          amount_aoa: payoutReq.amountAOA,
+          method: payoutReq.method,
+          bank_name: payoutReq.bankName,
+          iban: payoutReq.iban,
+          account_holder: payoutReq.accountHolder,
+          status: "PENDENTE",
+          created_at: now,
+          updated_at: now,
+        })
       );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
@@ -1212,6 +1413,26 @@ export async function handlePortalAction(
         updated_at: now,
       });
 
+      await safeRelationalWrite(
+        supabase.from("partner_applications").upsert({
+          id: appRecord.id,
+          user_id: auth.userId,
+          full_name: appRecord.name,
+          phone: appRecord.phone,
+          email: appRecord.email,
+          city: appRecord.city,
+          skills: appRecord.skills,
+          experience_notes: appRecord.exp,
+          references_notes: appRecord.refs,
+          id_doc_url: appRecord.idDoc,
+          photo_url: appRecord.photo || null,
+          certs_urls: appRecord.certs,
+          status: "Pendente",
+          created_at: now,
+          updated_at: now,
+        })
+      );
+
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
         ok: true,
@@ -1258,6 +1479,24 @@ export async function handlePortalAction(
         supabase,
         { ...settings, virtualCardRequests: nextList },
         auth.userId
+      );
+      await safeRelationalWrite(
+        supabase.from("virtual_card_requests").upsert({
+          id: reqRecord.id,
+          user_id: auth.userId,
+          customer_name: reqRecord.customerName,
+          phone: reqRecord.phone,
+          whatsapp: reqRecord.whatsapp,
+          email: reqRecord.email,
+          province: reqRecord.province,
+          municipio: reqRecord.municipio,
+          purpose: reqRecord.purpose,
+          preferred_card_provider: reqRecord.preferredCardProvider,
+          notes: reqRecord.notes || null,
+          status: "PENDENTE",
+          created_at: now,
+          updated_at: now,
+        })
       );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
@@ -1311,6 +1550,28 @@ export async function handlePortalAction(
         { ...settings, importQuotes: nextList },
         auth.userId
       );
+      await safeRelationalWrite(
+        supabase.from("import_quotes").upsert({
+          id: quoteRecord.id,
+          user_id: auth.userId,
+          customer_name: quoteRecord.customerName,
+          phone: quoteRecord.phone,
+          whatsapp: quoteRecord.whatsapp,
+          email: quoteRecord.email,
+          product_name: quoteRecord.productName,
+          product_url: quoteRecord.productUrl || null,
+          photo_url: quoteRecord.photoUrl || null,
+          quantity: quoteRecord.quantity,
+          origin_country_or_store: quoteRecord.originCountryOrStore,
+          delivery_province: quoteRecord.deliveryProvince,
+          delivery_municipio: quoteRecord.deliveryMunicipio,
+          delivery_address: quoteRecord.deliveryAddress || null,
+          specifications: quoteRecord.specifications || null,
+          status: "COTACAO_PENDENTE",
+          created_at: now,
+          updated_at: now,
+        })
+      );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
         ok: true,
@@ -1362,6 +1623,12 @@ export async function handlePortalAction(
         supabase,
         { ...settings, importQuotes: nextQuotes },
         auth.userId
+      );
+      await safeRelationalWrite(
+        supabase
+          .from("import_quotes")
+          .update({ status: "APROVADA_PELO_CLIENTE", approved_at: now, updated_at: now })
+          .eq("id", quoteId)
       );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
@@ -1441,6 +1708,33 @@ export async function handlePortalAction(
         { ...settings, intermediaryListings: nextListings },
         auth.userId
       );
+      await safeRelationalWrite(
+        supabase.from("intermediary_listings").upsert({
+          id: newListing.id,
+          seller_user_id: auth.userId,
+          title: newListing.title,
+          description: newListing.description,
+          category_id: newListing.categoryId,
+          category_name: newListing.categoryName,
+          subcategory: newListing.subcategory || null,
+          condition: newListing.condition,
+          price_aoa: newListing.priceAOA,
+          price_negotiable: newListing.priceNegotiable,
+          province: newListing.province,
+          municipio: newListing.municipio,
+          bairro: newListing.bairro || null,
+          images: newListing.images,
+          features: newListing.features,
+          seller_name: newListing.sellerName,
+          seller_phone: newListing.sellerPhone,
+          seller_whatsapp: newListing.sellerWhatsapp,
+          seller_email: newListing.sellerEmail,
+          seller_type: newListing.sellerType,
+          status: "PENDENTE_APROVACAO",
+          created_at: now,
+          updated_at: now,
+        })
+      );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
         ok: true,
@@ -1517,6 +1811,28 @@ export async function handlePortalAction(
         },
         auth.userId
       );
+      await safeRelationalWrite(
+        supabase.from("intermediary_negotiations").upsert({
+          id: newNeg.id,
+          buyer_user_id: auth.userId,
+          buyer_email: auth.email,
+          listing_id: newNeg.listingId,
+          listing_title: newNeg.listingTitle,
+          listing_price_aoa: newNeg.listingPriceAOA,
+          buyer_name: newNeg.buyerName,
+          buyer_phone: newNeg.buyerPhone,
+          buyer_whatsapp: newNeg.buyerWhatsapp,
+          seller_name: newNeg.sellerName,
+          seller_phone: newNeg.sellerPhone,
+          offered_price_aoa: newNeg.offeredPriceAOA,
+          inspection_requested: newNeg.inspectionRequested,
+          escrow_requested: newNeg.escrowRequested,
+          status: "PROPOSTA_INICIADA",
+          notes: newNeg.notes || null,
+          created_at: now,
+          updated_at: now,
+        })
+      );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
         ok: true,
@@ -1576,6 +1892,35 @@ export async function handlePortalAction(
         { ...settings, supportTickets: nextTickets },
         auth.userId
       );
+      await safeRelationalWrite(
+        supabase.from("support_tickets").upsert({
+          id: ticket.id,
+          user_id: auth.userId,
+          customer_name: ticket.customerName,
+          customer_phone: ticket.customerPhone,
+          customer_email: ticket.customerEmail,
+          category: ticket.category,
+          subject: ticket.subject,
+          message: ticket.message,
+          status: ticket.status,
+          priority: ticket.priority,
+          booking_id: ticket.bookingId || null,
+          order_id: ticket.orderId || null,
+          created_at: now,
+          updated_at: now,
+        })
+      );
+      await safeRelationalWrite(
+        supabase.from("support_ticket_messages").upsert({
+          id: ticket.messages[0].id,
+          ticket_id: ticket.id,
+          sender_type: "CLIENT",
+          sender_user_id: auth.userId,
+          sender_name: ticket.messages[0].senderName,
+          body: ticket.messages[0].text,
+          created_at: now,
+        })
+      );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
         ok: true,
@@ -1633,6 +1978,18 @@ export async function handlePortalAction(
         });
       }
 
+      // Non-fatal update of M01 rating columns if present
+      await safeRelationalWrite(
+        supabase
+          .from("bookings")
+          .update({
+            rating,
+            review_comment: reviewComment || null,
+            reviewed_at: now,
+          })
+          .eq("id", bookingId)
+      );
+
       return res.status(200).json({
         ok: true,
         persisted: true,
@@ -1672,6 +2029,57 @@ export async function handlePortalAction(
       }
 
       return res.status(200).json({ ok: true, persisted: true });
+    }
+
+    // 20b. Save Client Delivery Address (public.user_addresses + primary profile fallback)
+    if (action === "add_client_address") {
+      const label = safeStr(payload.label, 80) || "Morada";
+      const bairro = safeStr(payload.bairro, 100);
+      const address = safeStr(payload.address, 220);
+      const isDefault = Boolean(payload.isDefault);
+      if (!bairro || !address) {
+        return res.status(400).json({
+          ok: false,
+          persisted: false,
+          error: "Bairro e rua/referência são obrigatórios.",
+        });
+      }
+
+      const addrRecord = {
+        id: safeStr(payload.id, 80) || `addr-${Date.now()}`,
+        label,
+        bairro,
+        address,
+        isDefault,
+      };
+
+      await safeRelationalWrite(
+        supabase.from("user_addresses").upsert({
+          id: addrRecord.id,
+          user_id: auth.userId,
+          label: addrRecord.label,
+          province: safeStr(payload.province, 80) || "Huambo",
+          municipio: safeStr(payload.municipio, 80) || "Huambo",
+          bairro: addrRecord.bairro,
+          street_address: addrRecord.address,
+          is_default: isDefault,
+          created_at: now,
+          updated_at: now,
+        })
+      );
+
+      if (isDefault) {
+        await supabase
+          .from("profiles")
+          .update({
+            bairro: addrRecord.bairro,
+            address: addrRecord.address,
+            updated_at: now,
+          })
+          .eq("id", auth.userId);
+      }
+
+      return res.status(200).json({ ok: true, persisted: true, record: addrRecord });
     }
 
     // 21. Request Wallet Top-Up (Pending verification ticket instead of fake instant credit)
@@ -1763,6 +2171,38 @@ export async function handlePortalAction(
         return res.status(404).json({ ok: false, persisted: false, error: "Agendamento não encontrado." });
       }
 
+      // Multi-tenant ownership check for field partners, employees, and partner companies
+      const isStaff = STAFF_DB_ROLES.has(auth.dbRole);
+      if (!isStaff) {
+        const settingsForAuth = await readGlobalSettings(supabase);
+        const settingsEmp = findOwnedEmployee(settingsForAuth, auth);
+        const ownedPartnerCompany = findOwnedPartnerCompany(settingsForAuth, auth);
+        const normName = (v?: string | null) => String(v || "").trim().toLowerCase();
+        const myNames = new Set(
+          [auth.fullName, settingsEmp?.name, ownedPartnerCompany?.commercialName]
+            .map(normName)
+            .filter(Boolean)
+        );
+        const assignedPartnerId = bookingRow.partner_id ? String(bookingRow.partner_id) : "";
+        const assignedToNorm = normName(bookingRow.assigned_to);
+        const isOwnedPartner =
+          Boolean(assignedPartnerId && (assignedPartnerId === auth.userId || assignedPartnerId === ownedPartnerCompany?.id));
+        const isOwnedAssignee = Boolean(assignedToNorm && myNames.has(assignedToNorm));
+        const isUnclaimedOpenPool =
+          !assignedPartnerId &&
+          !assignedToNorm &&
+          bookingRow.status === "Recebido" &&
+          action === "partner_update_booking_status";
+
+        if (!isOwnedPartner && !isOwnedAssignee && !isUnclaimedOpenPool) {
+          return res.status(403).json({
+            ok: false,
+            persisted: false,
+            error: "Acesso negado: este serviço está atribuído a outro profissional ou técnico.",
+          });
+        }
+      }
+
       const existingDetails =
         bookingRow.payment_details && typeof bookingRow.payment_details === "object"
           ? bookingRow.payment_details
@@ -1783,6 +2223,10 @@ export async function handlePortalAction(
         }
         const assignedTo = safeStr(payload.assignedTo, 140) || bookingRow.assigned_to || auth.fullName;
         const note = safeStr(payload.note, 300);
+        const nextHistory = [
+          ...existingHistory,
+          { at: now, status: nextStatus, ...(note ? { note } : {}) },
+        ];
         const nextDetails = {
           ...existingDetails,
           assignedType:
@@ -1791,20 +2235,21 @@ export async function handlePortalAction(
               : auth.dbRole === "profissional"
               ? "PARTNER"
               : existingDetails.assignedType,
-          history: [
-            ...existingHistory,
-            { at: now, status: nextStatus, ...(note ? { note } : {}) },
-          ],
+          history: nextHistory,
         };
+
+        const resolvedPartnerId = payload.reject
+          ? null
+          : payload.assignPartnerId && UUID_RE.test(payload.assignPartnerId)
+          ? payload.assignPartnerId
+          : bookingRow.partner_id || (auth.dbRole === "profissional" ? auth.userId : null);
 
         const { error: updErr } = await supabase
           .from("bookings")
           .update({
             status: nextStatus,
             assigned_to: payload.reject ? null : assignedTo,
-            partner_id: payload.assignPartnerId && UUID_RE.test(payload.assignPartnerId)
-              ? payload.assignPartnerId
-              : bookingRow.partner_id,
+            partner_id: resolvedPartnerId,
             payment_details: nextDetails,
             updated_at: now,
           })
@@ -1817,6 +2262,19 @@ export async function handlePortalAction(
             error: `Falha ao atualizar agendamento: ${updErr.message}`,
           });
         }
+
+        await safeRelationalWrite(
+          supabase.from("bookings").update({ history: nextHistory }).eq("id", bookingId)
+        );
+        await safeRelationalWrite(
+          supabase.from("booking_events").insert({
+            booking_id: bookingId,
+            status: nextStatus,
+            note: note || `Atualizado por ${auth.fullName}.`,
+            actor_id: auth.userId,
+            created_at: now,
+          })
+        );
 
         return res.status(200).json({ ok: true, persisted: true, bookingId, status: nextStatus });
       }
@@ -1873,6 +2331,22 @@ export async function handlePortalAction(
         { ...settings, operationalOccurrences: nextOccurrences },
         auth.userId
       );
+      await safeRelationalWrite(
+        supabase.from("operational_occurrences").upsert({
+          id: occurrence.id,
+          type: occurrence.type,
+          title: occurrence.title,
+          description: occurrence.description,
+          related_type: occurrence.relatedType,
+          related_id: occurrence.relatedId,
+          severity: occurrence.severity,
+          status: occurrence.status,
+          driver_or_tech_name: occurrence.driverOrTechName,
+          reported_by: auth.userId,
+          created_at: now,
+          updated_at: now,
+        })
+      );
       hooks?.onSettingsUpdated?.(savedPayload);
       return res.status(200).json({
         ok: true,
@@ -1928,7 +2402,10 @@ export async function handlePortalAction(
         : null;
 
       const items = Array.isArray(orderRow.items) ? orderRow.items : [];
-      const isPaid = orderRow.payment_status === "Confirmado";
+      const isPaid =
+        orderRow.payment_status === "Confirmado" ||
+        paymentDetails?.uiPaymentStatus === "Pago" ||
+        paymentDetails?.uiPaymentStatus === "Confirmado";
 
       for (const item of items) {
         const prod = item?.product || {};
@@ -2098,6 +2575,28 @@ export async function handleAdminReset(
     const now = new Date().toISOString();
 
     const tablesToPurge = [
+      "commission_ledger",
+      "payout_requests",
+      "coupon_redemptions",
+      "coupons",
+      "payments",
+      "booking_events",
+      "product_order_events",
+      "product_order_items",
+      "support_ticket_internal_notes",
+      "support_ticket_messages",
+      "support_tickets",
+      "operational_occurrences",
+      "partner_applications",
+      "b2b_contracts",
+      "import_quotes",
+      "virtual_card_requests",
+      "intermediary_negotiations",
+      "intermediary_listings",
+      "affiliate_links",
+      "affiliates",
+      "employees",
+      "user_addresses",
       "wallet_transactions",
       "wallets",
       "stock_audit_logs",

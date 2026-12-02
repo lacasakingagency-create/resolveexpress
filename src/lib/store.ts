@@ -38,6 +38,7 @@ import {
 import {
   isSupabaseConfigured,
   getSupabasePlatformSettingsResult,
+  getSupabasePublicPlatformConfig,
   saveSupabasePlatformSettingsDetailed,
   getSupabaseProductsDetailed,
   getAuthAccessToken,
@@ -1082,25 +1083,85 @@ export const hydrateProductsFromSupabase = async () => {
   }
 };
 
+export const applyPortalStatePatch = (patch: Record<string, any>) => {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return;
+  let changed = false;
+  const nextState: StoreState = { ...state };
+  SHARED_KEYS.forEach((key) => {
+    if (patch[key] !== undefined) {
+      if (JSON.stringify((nextState as any)[key]) !== JSON.stringify(patch[key])) {
+        (nextState as any)[key] = patch[key];
+        changed = true;
+      }
+    }
+  });
+  if (changed) {
+    state = nextState;
+    saveToLocalStorageSafely(state);
+    listeners.forEach((fn) => fn(state));
+  }
+};
+
 export const fetchSharedStateFromServer = async () => {
   if (typeof window === "undefined") return;
   try {
+    const token = await getAuthAccessToken();
     if (isSupabaseConfigured()) {
-      const sbRes = await getSupabasePlatformSettingsResult();
-      if (sbRes.ok) {
+      // Only staff accounts query raw platform_settings directly; all other users receive scoped/filtered state
+      if (isStaffAccount(state.currentUser)) {
+        const sbRes = await getSupabasePlatformSettingsResult();
+        if (sbRes.ok) {
+          updateCloudSyncStateInStore(true, null);
+          if (sbRes.settings && typeof sbRes.settings === "object" && Object.keys(sbRes.settings).length > 0) {
+            applyServerStateUpdates(sbRes.settings);
+          }
+          await hydrateProductsFromSupabase();
+          return;
+        }
+      }
+
+      // Scoped server API endpoint (filters public vs authenticated user-owned data)
+      try {
+        const res = await fetch(`/api/shared-state?_t=${Date.now()}`, {
+          cache: "no-store",
+          headers: {
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            Pragma: "no-cache",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.state && typeof data.state === "object") {
+            updateCloudSyncStateInStore(true, null);
+            applyServerStateUpdates(data.state);
+            await hydrateProductsFromSupabase();
+            return;
+          }
+        }
+      } catch {
+        // Fall through to safe public RPC fallback
+      }
+
+      const pubRes = await getSupabasePublicPlatformConfig();
+      if (pubRes.ok) {
         updateCloudSyncStateInStore(true, null);
-        if (sbRes.settings && typeof sbRes.settings === "object" && Object.keys(sbRes.settings).length > 0) {
-          applyServerStateUpdates(sbRes.settings);
+        if (pubRes.settings && Object.keys(pubRes.settings).length > 0) {
+          applyServerStateUpdates(pubRes.settings);
         }
         await hydrateProductsFromSupabase();
         return;
       }
-      updateCloudSyncStateInStore(false, sbRes.error || "Falha ao ler platform_settings no Supabase");
+
+      updateCloudSyncStateInStore(
+        false,
+        pubRes.error || "Falha ao sincronizar configuração pública com o servidor"
+      );
+      await hydrateProductsFromSupabase();
       return;
     }
 
     updateCloudSyncStateInStore(false, "Supabase não configurado");
-    const token = await getAuthAccessToken();
     const res = await fetch(`/api/shared-state?_t=${Date.now()}`, {
       cache: "no-store",
       headers: {
@@ -1158,6 +1219,24 @@ const initRealtimeSSE = () => {
   }
 };
 
+let staffSettingsUnsub: (() => void) | null = null;
+const ensureStaffSettingsSubscription = () => {
+  if (typeof window === "undefined" || !isSupabaseConfigured()) return;
+  if (isStaffAccount(state.currentUser)) {
+    if (!staffSettingsUnsub) {
+      staffSettingsUnsub = subscribeToPlatformSettings({
+        onInitial: (settings) => applyServerStateUpdates(settings),
+        onChange: (settings) => applyServerStateUpdates(settings),
+        onStatus: (status) => updateRealtimeStatusInStore(status),
+        onSyncState: (confirmed, err) => updateCloudSyncStateInStore(confirmed, err),
+      });
+    }
+  } else if (staffSettingsUnsub) {
+    staffSettingsUnsub();
+    staffSettingsUnsub = null;
+  }
+};
+
 // Initial sync and centralized Supabase Realtime subscriptions
 if (typeof window !== "undefined") {
   // 1. Initial fetch
@@ -1165,12 +1244,7 @@ if (typeof window !== "undefined") {
 
   // 2. Start centralized real-time push channels
   if (isSupabaseConfigured()) {
-    subscribeToPlatformSettings({
-      onInitial: (settings) => applyServerStateUpdates(settings),
-      onChange: (settings) => applyServerStateUpdates(settings),
-      onStatus: (status) => updateRealtimeStatusInStore(status),
-      onSyncState: (confirmed, err) => updateCloudSyncStateInStore(confirmed, err),
-    });
+    ensureStaffSettingsSubscription();
 
     subscribeToPlatformAssets({
       onInitial: (assets) => applyPlatformAssetsUpdate(assets),
@@ -1236,6 +1310,7 @@ if (typeof document !== "undefined") {
 }
 
 const emit = () => {
+  ensureStaffSettingsSubscription();
   syncDocumentLang(state.language);
   saveToLocalStorageSafely(state);
   listeners.forEach((fn) => fn(state));
